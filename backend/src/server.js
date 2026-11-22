@@ -3,23 +3,32 @@
 import "dotenv/config";
 import app from "./app.js";
 import connectDb from "../config/db.js";
+import { env, validateEnv } from "../config/env.js";
+import { verifyMailTransport } from "../utils/mailer.js";
+import { startRetryWorker, stopRetryWorker } from "../services/emailService.js";
 
-const missing = ["MONGO_URI", "JWT_SECRET"].filter((key) => !process.env[key]);
-if (missing.length) {
-  console.error(
-    `Missing required env vars: ${missing.join(", ")}. Copy .env.example to .env and fill them in.`,
-  );
-  process.exit(1);
-}
-
-const PORT = process.env.PORT || 5000;
+// Fails loudly (exit 1) on missing/invalid secrets, before anything else starts.
+validateEnv();
 
 const startServer = async () => {
   try {
     await connectDb();
-    app.listen(PORT, () => {
-      console.log(`Server running on port ${PORT}`);
+    const server = app.listen(env.PORT, () => {
+      console.log(`Server running on port ${env.PORT}`);
     });
+
+    // Mail problems must never stop the API: warn, retry in the background.
+    verifyMailTransport().catch((error) => console.warn(`[mail] verify failed: ${error.message}`));
+    startRetryWorker();
+
+    const shutdown = (signal) => {
+      console.log(`${signal} received, shutting down`);
+      stopRetryWorker();
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 5000).unref();
+    };
+    process.on("SIGINT", () => shutdown("SIGINT"));
+    process.on("SIGTERM", () => shutdown("SIGTERM"));
   } catch (error) {
     console.error("Server error:", error.message);
     process.exit(1);

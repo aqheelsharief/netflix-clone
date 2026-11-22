@@ -92,6 +92,7 @@ const Navbar = () => {
       setShowProfile(false);
 
       await logout();
+      router.push("/login");
     } catch (error) {
       console.error("Logout error:", error);
     }
@@ -257,7 +258,10 @@ const Navbar = () => {
           >
             {/* Active Profile */}
 
-            <div className="flex items-center gap-2">
+            <div
+              className="flex items-center gap-2"
+              onClick={() => setShowProfile(true)}
+            >
               <div className="w-8 h-8 rounded overflow-hidden">
                 {selectedProfile?.avatar ? (
                   <img
@@ -393,10 +397,25 @@ const Navbar = () => {
                   {/* Account */}
 
                   <button
-                    onClick={() => router.push("/account")}
+                    onClick={() => {
+                      setShowProfile(false);
+                      router.push("/account");
+                    }}
                     className="w-full text-left px-4 py-2 text-sm text-white/70 hover:text-white transition-colors"
                   >
                     Account
+                  </button>
+
+                  {/* Devices & sessions */}
+
+                  <button
+                    onClick={() => {
+                      setShowProfile(false);
+                      router.push("/account/devices");
+                    }}
+                    className="w-full text-left px-4 py-2 text-sm text-white/70 hover:text-white transition-colors"
+                  >
+                    Devices
                   </button>
 
                   {/* Help */}

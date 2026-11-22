@@ -7,7 +7,7 @@ const handler = (message) => (req, res) => {
     ? Math.max(1, Math.ceil((resetTime.getTime() - Date.now()) / 1000))
     : 60;
   res.set("Retry-After", String(retryAfterSec));
-  res.status(429).json({ message, retryAfterSec });
+  res.status(429).json({ success: false, message, code: "RATE_LIMITED", retryAfterSec });
 };
 
 const base = {
@@ -31,4 +31,13 @@ export const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 10,
   handler: handler("Too many sign-up attempts from this network. Try again later."),
+});
+
+// Public one-click email links (revoke / reset) and the reset-password form:
+// cheap to call, so keep guessing and spamming expensive.
+export const securityLimiter = rateLimit({
+  ...base,
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  handler: handler("Too many requests. Try again in a few minutes."),
 });

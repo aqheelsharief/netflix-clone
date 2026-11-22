@@ -17,9 +17,43 @@ const page = () => {
   const [error, setError] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Seconds left of a lockout (from the server's retryAfterSec), counted down locally.
+  const [lockSeconds, setLockSeconds] = useState(0);
+  // Info banner: "you were signed out because...", "password updated".
+  const [notice, setNotice] = useState("");
   const [nameFocused, setNameFocused] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
+
+  // Read ?reason= / ?reset= once. (window.location instead of useSearchParams: no Suspense needed.)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const reason = params.get("reason");
+    if (reason === "revoked") {
+      setNotice("You were signed out because this session was ended.");
+    } else if (reason === "expired") {
+      setNotice("Your session expired. Please sign in again.");
+    } else if (params.get("reset") === "success") {
+      setNotice("Password updated. Sign in with your new password.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (lockSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setLockSeconds((s) => {
+        if (s <= 1) {
+          setError("");
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockSeconds > 0]);
+
+  const formatCountdown = (total: number) =>
+    `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 
   const resetForm = () => {
     setName("");
@@ -37,8 +71,10 @@ const page = () => {
   };
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (lockSeconds > 0) return;
     setLoading(true);
     setError("");
+    setNotice("");
     if (!email || !password) {
       setError("Please fill in all fields.");
       setLoading(false);
@@ -61,6 +97,9 @@ const page = () => {
       // router.push("/profiles");
     } catch (err: any) {
       setError(err.message || "An error occurred during login.");
+      if (err.code === "TOO_MANY_ATTEMPTS" && err.retryAfterSec) {
+        setLockSeconds(err.retryAfterSec);
+      }
     } finally {
       setLoading(false);
     }
@@ -128,6 +167,15 @@ const page = () => {
             {mode === "login" && (
               <>
                 <h1 className="text-white text-3xl font-bold mb-7">Sign In</h1>
+
+                {notice && (
+                  <div
+                    role="status"
+                    className="bg-white/10 text-white text-sm rounded px-4 py-3 mb-4"
+                  >
+                    {notice}
+                  </div>
+                )}
 
                 {error && (
                   <div className="bg-[#e87c03] text-white text-sm rounded px-4 py-3 mb-4 flex items-start gap-2">
@@ -199,10 +247,14 @@ const page = () => {
 
                   <button
                     type="submit"
-                    disabled={loading}
+                    disabled={loading || lockSeconds > 0}
                     className="w-full bg-red-600 text-white font-medium rounded py-3 mt-2 hover:bg-red-700 transition-colors disabled:opacity-60"
                   >
-                    {loading ? "Signing In..." : "Sign In"}
+                    {lockSeconds > 0
+                      ? `Try again in ${formatCountdown(lockSeconds)}`
+                      : loading
+                        ? "Signing In..."
+                        : "Sign In"}
                   </button>
 
                   <div className="text-white/60 text-center text-sm py-2">

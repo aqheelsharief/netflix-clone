@@ -11,3 +11,6 @@ uploads/videos/*
 
 npm-debug.log*
 .DS_Store
+
+# console-transport mails (they contain live signed links) and previews
+tmp/

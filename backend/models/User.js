@@ -40,6 +40,19 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    // Suspicious-login alert preferences. `threshold` has no schema default on purpose:
+    // when unset, ALERT_DEFAULT_THRESHOLD from the env applies (see utils/alertSettings.js).
+    alertSettings: {
+      alertOnNewDevice: { type: Boolean, default: true },
+      alertOnUnusualLocation: { type: Boolean, default: true },
+      alertOnFailures: { type: Boolean, default: true },
+      threshold: { type: Number, min: 10, max: 100 },
+    },
+
+    // Set by the "This wasn't me" link: login is refused until the password is reset.
+    forcePasswordReset: { type: Boolean, default: false },
+    passwordChangedAt: { type: Date, default: null },
   },
   {
     timestamps: true,

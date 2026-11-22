@@ -1,6 +1,8 @@
 "use client";
 import { createContext, useState, useEffect, useContext } from "react";
-import axiosInstance from "@/lib/axios";
+import axiosInstance, { clearAuthStorage } from "@/lib/axios";
+import { authApi } from "@/lib/api/authApi";
+import { getApiError } from "@/lib/api/apiError";
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
@@ -58,16 +60,14 @@ export const AuthProvider = ({ children }) => {
             }
           }
         } catch (error) {
-          console.error("Session verification failed:", error);
-
-          localStorage.removeItem("token");
-          localStorage.removeItem("user");
-          localStorage.removeItem("profiles");
-          localStorage.removeItem("selectedProfile");
-
-          setUser(null);
-          setProfiles([]);
-          setSelectedProfile(null);
+          // Only a real answer from the server (401/403) ends the login. A network
+          // blip or a restarting server must not sign the user out.
+          if (error.response) {
+            clearAuthStorage();
+            setUser(null);
+            setProfiles([]);
+            setSelectedProfile(null);
+          }
         }
       } finally {
         setLoading(false);
@@ -89,6 +89,7 @@ export const AuthProvider = ({ children }) => {
       }
       const { token, user: loggedInUser, profiles: userProfiles } = data;
       localStorage.setItem("token", token);
+      if (data.session?.id) localStorage.setItem("sessionId", data.session.id);
       localStorage.setItem("user", JSON.stringify(loggedInUser));
       localStorage.setItem("profiles", JSON.stringify(userProfiles));
       setUser(loggedInUser);
@@ -102,15 +103,13 @@ export const AuthProvider = ({ children }) => {
       }
       return { success: true, user: loggedInUser, profiles: userProfiles };
     } catch (error) {
-      console.error("Login error:", error);
-      // Show the server's message ("Invalid email or password"), not axios'
-      // generic "Request failed with status code 401".
-      const message = error.response
-        ? error.response.data?.message
-        : error.request
-          ? "Cannot reach the server. Please try again."
-          : error.message;
-      throw new Error(message || "Login failed");
+      // The server's own message ("Invalid email or password"), plus its `code` and
+      // `retryAfterSec` so the login page can show a lockout countdown.
+      const info = getApiError(error, "Login failed");
+      const err = new Error(info.message);
+      err.code = info.code;
+      err.retryAfterSec = info.retryAfterSec;
+      throw err;
     } finally {
       setAuthLoading(false);
     }
@@ -138,6 +137,7 @@ export const AuthProvider = ({ children }) => {
       */
 
       localStorage.setItem("token", token);
+      if (data.session?.id) localStorage.setItem("sessionId", data.session.id);
 
       /*
       | Save user
@@ -176,19 +176,23 @@ export const AuthProvider = ({ children }) => {
         profiles: userProfiles,
       };
     } catch (error) {
-      const message =
-        error.response?.data?.message || error.message || "Registration failed";
-
-      throw new Error(message);
+      const info = getApiError(error, "Registration failed");
+      const err = new Error(info.message);
+      err.code = info.code;
+      throw err;
     } finally {
       setAuthLoading(false);
     }
   };
-  const logout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    localStorage.removeItem("profiles");
-    localStorage.removeItem("selectedProfile");
+  const logout = async () => {
+    // Tell the server first so the session is really revoked (the token stops working
+    // everywhere). If that fails (offline, already revoked) we still sign out locally.
+    try {
+      await authApi.logout();
+    } catch {
+      /* ignore */
+    }
+    clearAuthStorage();
     setUser(null);
     setProfiles([]);
     setSelectedProfile(null);
