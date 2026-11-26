@@ -10,8 +10,12 @@ type MovieRowProps = {
   movies: Movie[];
   onSelectMovie: (movie: Movie) => void;
   isTop10?: boolean;
+  /** movie id -> percent watched. Cards in this map get a progress bar. */
+  progressById?: Record<string, number>;
+  /** Adds a remove button to every card (Continue Watching). */
+  onRemove?: (movie: Movie) => void;
 };
-const MovieRow = ({ title, movies, onSelectMovie, isTop10 }: MovieRowProps) => {
+const MovieRow = ({ title, movies, onSelectMovie, isTop10, progressById, onRemove }: MovieRowProps) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showLeft, setShowLeft] = useState(false);
   const [showRight, setShowRight] = useState(true);
@@ -63,6 +67,8 @@ const MovieRow = ({ title, movies, onSelectMovie, isTop10 }: MovieRowProps) => {
               movie={movie}
               onSelect={onSelectMovie}
               rank={isTop10 ? index + 1 : undefined}
+              progressPct={progressById?.[movie.id]}
+              onRemove={onRemove}
             />
           ))}
         </div>

@@ -1,5 +1,7 @@
 import Movie from "../models/Movie.js";
 import Watchlist from "../models/Watchlist.js";
+import PlaybackProgress from "../models/PlaybackProgress.js";
+import ViewEvent from "../models/ViewEvent.js";
 import HttpError from "../utils/HttpError.js";
 import { videoUrlFor, deleteVideoByUrl } from "../config/paths.js";
 
@@ -169,6 +171,7 @@ export const getMovies = async (req, res) => {
 
   const [movies, total] = await Promise.all([
     Movie.find(query)
+      .select("-videoUrl") // the file path stays on the server; videos play through /api/stream
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit),
@@ -197,7 +200,7 @@ export const getMovie = async (req, res) => {
   const movie = await Movie.findOne({
     _id: req.params.movieId,
     isPublished: true,
-  });
+  }).select("-videoUrl");
 
   if (!movie) throw new HttpError(404, "Movie not found");
 
@@ -288,11 +291,13 @@ export const deleteMovie = async (req, res) => {
   const movie = await Movie.findById(movieId);
   if (!movie) throw new HttpError(404, "Movie not found");
 
-  // Remove the movie and every watchlist entry pointing at it,
-  // otherwise users' lists would contain broken (null) items.
+  // Remove the movie and everything pointing at it (watchlist entries, watch progress, view
+  // events), otherwise lists and Continue Watching rows would reference a movie that is gone.
   await Promise.all([
     Movie.deleteOne({ _id: movieId }),
     Watchlist.deleteMany({ movie: movieId }),
+    PlaybackProgress.deleteMany({ contentType: "movie", contentId: movieId }),
+    ViewEvent.deleteMany({ contentType: "movie", contentId: movieId }),
   ]);
 
   await deleteVideoByUrl(movie.videoUrl);
@@ -301,22 +306,4 @@ export const deleteMovie = async (req, res) => {
     success: true,
     message: "Movie deleted successfully",
   });
-};
-
-/*
-|--------------------------------------------------------------------------
-| INCREMENT VIEWS
-|--------------------------------------------------------------------------
-*/
-
-export const incrementMovieViews = async (req, res) => {
-  const movie = await Movie.findOneAndUpdate(
-    { _id: req.params.movieId, isPublished: true },
-    { $inc: { views: 1 } },
-    { new: true },
-  );
-
-  if (!movie) throw new HttpError(404, "Movie not found");
-
-  res.status(200).json({ success: true, views: movie.views });
 };

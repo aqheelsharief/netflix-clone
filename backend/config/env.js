@@ -36,6 +36,10 @@ export const env = {
   get SECURITY_TOKEN_SECRET() {
     return process.env.SECURITY_TOKEN_SECRET;
   },
+  // Separate secret for stream URLs (?t=...). A stream token must never double as a login JWT.
+  get STREAM_TOKEN_SECRET() {
+    return process.env.STREAM_TOKEN_SECRET;
+  },
   get CLIENT_URL() {
     // First entry if several origins are listed (CLIENT_URL doubles as the CORS list).
     const first = (process.env.CLIENT_URL || "http://localhost:3000")
@@ -85,6 +89,34 @@ export const env = {
   get ALERT_DEFAULT_THRESHOLD() {
     return Math.min(100, Math.max(10, int("ALERT_DEFAULT_THRESHOLD", 40)));
   },
+
+  // ---- Streaming & watch progress (Task 2) ----
+  // Lifetime of a stream URL. The player asks for a fresh one before it runs out.
+  get STREAM_TOKEN_TTL_SEC() {
+    return int("STREAM_TOKEN_TTL_SEC", 1800);
+  },
+  // true = every video request also checks the login session is still alive (one indexed query).
+  get STREAM_CHECK_SESSION() {
+    return (process.env.STREAM_CHECK_SESSION || "").toLowerCase() === "true";
+  },
+  // A movie counts as watched when it reaches this percent (1..100).
+  get PROGRESS_COMPLETE_PERCENT() {
+    return Math.min(100, int("PROGRESS_COMPLETE_PERCENT", 90));
+  },
+  // No progress row is created before this many seconds (accidental clicks).
+  get PROGRESS_MIN_SAVE_SEC() {
+    return int("PROGRESS_MIN_SAVE_SEC", 10);
+  },
+  get CONTINUE_WATCHING_LIMIT() {
+    return Math.min(50, int("CONTINUE_WATCHING_LIMIT", 20));
+  },
+  // Same profile + title inside this window counts as ONE view.
+  get VIEW_DEDUPE_MIN() {
+    return int("VIEW_DEDUPE_MIN", 30);
+  },
+  get PROGRESS_RATE_PER_MIN() {
+    return int("PROGRESS_RATE_PER_MIN", 120);
+  },
 };
 
 export const validateEnv = () => {
@@ -95,6 +127,16 @@ export const validateEnv = () => {
     problems.push("SECURITY_TOKEN_SECRET is missing");
   } else if (env.SECURITY_TOKEN_SECRET === env.JWT_SECRET) {
     problems.push("SECURITY_TOKEN_SECRET must be different from JWT_SECRET");
+  }
+  if (!env.STREAM_TOKEN_SECRET) {
+    problems.push("STREAM_TOKEN_SECRET is missing");
+  } else {
+    if (env.STREAM_TOKEN_SECRET === env.JWT_SECRET || env.STREAM_TOKEN_SECRET === env.SECURITY_TOKEN_SECRET) {
+      problems.push("STREAM_TOKEN_SECRET must be different from JWT_SECRET and SECURITY_TOKEN_SECRET");
+    }
+    if (env.STREAM_TOKEN_SECRET.length < 32) {
+      problems.push("STREAM_TOKEN_SECRET must be at least 32 characters");
+    }
   }
   if (!["smtp", "console"].includes(env.MAIL_TRANSPORT)) {
     problems.push('MAIL_TRANSPORT must be "smtp" or "console"');

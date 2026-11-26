@@ -1,4 +1,5 @@
-import { rateLimit } from "express-rate-limit";
+import { rateLimit, ipKeyGenerator } from "express-rate-limit";
+import { env } from "../config/env.js";
 
 // Shared handler: same JSON shape as the rest of the API.
 const handler = (message) => (req, res) => {
@@ -40,4 +41,25 @@ export const securityLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
   handler: handler("Too many requests. Try again in a few minutes."),
+});
+
+// ---- Streaming & progress (Task 2). Mount these AFTER protect: they count per USER. ----
+const perUser = (req) => (req.user ? `u:${req.user._id}` : ipKeyGenerator(req.ip));
+
+// Autosave sends about 4 requests a minute per open player; this leaves room for several tabs.
+export const progressLimiter = rateLimit({
+  ...base,
+  windowMs: 60 * 1000,
+  limit: () => env.PROGRESS_RATE_PER_MIN,
+  keyGenerator: perUser,
+  handler: handler("Too many progress updates. Slow down."),
+});
+
+// Asking for a video URL: once per play plus the occasional refresh.
+export const streamTokenLimiter = rateLimit({
+  ...base,
+  windowMs: 60 * 1000,
+  limit: 60,
+  keyGenerator: perUser,
+  handler: handler("Too many playback requests. Try again in a moment."),
 });

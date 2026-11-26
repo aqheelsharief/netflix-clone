@@ -44,7 +44,7 @@ export const getWatchlist = async (req, res) => {
   await requireProfile(profileId, req.user._id);
 
   const items = await Watchlist.find({ profile: profileId })
-    .populate("movie")
+    .populate({ path: "movie", select: "-videoUrl" })
     .sort({ addedAt: -1 });
 
   res.status(200).json({
@@ -88,7 +88,7 @@ export const addToWatchlist = async (req, res) => {
     movie: movieId,
   });
 
-  await watchlistItem.populate("movie");
+  await watchlistItem.populate({ path: "movie", select: "-videoUrl" });
 
   res.status(201).json({
     success: true,

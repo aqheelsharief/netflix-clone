@@ -8,7 +8,10 @@ import profileRoutes from "../routes/profile.routes.js";
 import movieRoutes from "../routes/movie.routes.js";
 import watchlistRoutes from "../routes/watchlist.routes.js";
 import recommendationRoutes from "../routes/recommendation.routes.js";
-import { UPLOAD_ROOT } from "../config/paths.js";
+import streamRoutes from "../routes/stream.routes.js";
+import progressRoutes from "../routes/progress.routes.js";
+import continueWatchingRoutes from "../routes/continueWatching.routes.js";
+import viewsRoutes from "../routes/views.routes.js";
 import { env } from "../config/env.js";
 import { notFound, errorHandler } from "../middleware/error.middleware.js";
 
@@ -30,6 +33,8 @@ const allowedOrigins = (process.env.CLIENT_URL || "")
 app.use(
   cors({
     origin: allowedOrigins.length ? allowedOrigins : "*",
+    // So fetch()-based tools/tests can read Range responses (a <video> tag does not need this).
+    exposedHeaders: ["Content-Range", "Accept-Ranges", "Content-Length"],
   }),
 );
 
@@ -44,16 +49,13 @@ app.use("/api/profiles", profileRoutes);
 app.use("/api/movies", movieRoutes);
 app.use("/api/watchlist", watchlistRoutes);
 app.use("/api/recommendations", recommendationRoutes);
+app.use("/api/stream", streamRoutes);
+app.use("/api/progress", progressRoutes);
+app.use("/api/continue-watching", continueWatchingRoutes);
+app.use("/api/views", viewsRoutes);
 
-// express.static already supports HTTP Range requests (video seeking).
-app.use(
-  "/uploads",
-  express.static(UPLOAD_ROOT, {
-    setHeaders: (res) => {
-      res.setHeader("X-Content-Type-Options", "nosniff");
-    },
-  }),
-);
+// NOTE: there is deliberately NO public /uploads route any more. Videos are only reachable through
+// /api/stream/:id with a signed, short-lived token (see controllers/stream.controller.js).
 
 app.get("/", (req, res) => {
   res.status(200).json({

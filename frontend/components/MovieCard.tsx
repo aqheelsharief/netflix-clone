@@ -1,14 +1,18 @@
 "use client";
 
 import { Movie } from "@/lib/movie";
-import { ChevronDown, Play, Plus, ThumbsUp } from "lucide-react";
+import { ChevronDown, Play, Plus, ThumbsUp, X } from "lucide-react";
 
 type MovieCardProps = {
   movie: Movie;
   onSelect: (movie: Movie) => void;
   rank?: number;
+  /** 0-100. Shows a red progress bar (Continue Watching). */
+  progressPct?: number;
+  /** Shows a remove button on hover (Continue Watching). */
+  onRemove?: (movie: Movie) => void;
 };
-const MovieCard = ({ movie, onSelect, rank }: MovieCardProps) => {
+const MovieCard = ({ movie, onSelect, rank, progressPct, onRemove }: MovieCardProps) => {
   if (rank) {
     return (
       <div
@@ -74,6 +78,9 @@ const MovieCard = ({ movie, onSelect, rank }: MovieCardProps) => {
         </div>
         <p className="text-white text-sm font-bold truncate mb-1">
           {movie.title}
+          {progressPct !== undefined && (
+            <span className="ml-2 text-xs font-semibold text-green-500">Resume</span>
+          )}
         </p>
         <div className="flex items-center gap-2 text-xs">
           <span className="text-green-500 font-bold">{movie.match}% Match</span>
@@ -91,7 +98,34 @@ const MovieCard = ({ movie, onSelect, rank }: MovieCardProps) => {
         </div>
       </div>
 
-      {movie.isNew && (
+      {onRemove && (
+        <button
+          aria-label={`Remove ${movie.title} from Continue Watching`}
+          title="Remove from Continue Watching"
+          className="absolute top-2 left-2 z-10 w-7 h-7 rounded-full bg-black/70 border border-white/40 flex items-center justify-center text-white opacity-0 group-hover/card:opacity-100 focus:opacity-100 transition-opacity hover:border-white"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove(movie);
+          }}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      )}
+
+      {progressPct !== undefined && (
+        <div
+          className="absolute bottom-0 left-0 right-0 h-1 bg-white/30"
+          role="progressbar"
+          aria-valuenow={Math.round(progressPct)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Watched"
+        >
+          <div className="h-full bg-red-600" style={{ width: `${Math.min(100, Math.max(0, progressPct))}%` }} />
+        </div>
+      )}
+
+      {movie.isNew && !onRemove && (
         <div className="absolute top-2 right-2 bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded">
           NEW
         </div>

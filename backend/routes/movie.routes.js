@@ -6,7 +6,6 @@ import {
   getMovie,
   updateMovie,
   deleteMovie,
-  incrementMovieViews,
 } from "../controllers/movie.controller.js";
 
 import protect, { requireAdmin } from "../middleware/auth.middleware.js";
@@ -23,7 +22,6 @@ const router = express.Router();
 
 router.get("/", getMovies);
 router.get("/:movieId", validateObjectId("movieId"), getMovie);
-router.post("/:movieId/views", validateObjectId("movieId"), incrementMovieViews);
 
 /*
 |--------------------------------------------------------------------------

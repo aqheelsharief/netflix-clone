@@ -37,5 +37,4 @@ export const toMovie = (movie: ApiMovie): Movie => ({
   match: movie.match || 0,
   isNew: movie.isNew ?? movie.isNewRelease ?? false,
   isTop10: movie.isTop10 ?? false,
-  videoUrl: movie.videoUrl || "",
 });

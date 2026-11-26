@@ -1,0 +1,25 @@
+// Who may watch what. Pure functions, no DB.
+//
+// A TITLE rating says how old you must be:  All = everyone, then 7+, 13+, 16+, 18+.
+// A PROFILE level says the most mature title it may see:
+//     "All" means NO limit (the main profile default), "7+" means up to 7+, and so on.
+// Kids profiles are capped at 7+ no matter what their level says.
+// A title with a missing or unknown rating counts as 18+ (safest).
+
+const TITLE_RANK = Object.freeze({ All: 0, "7+": 7, "13+": 13, "16+": 16, "18+": 18 });
+const UNRESTRICTED = 18;
+const KIDS_CAP = 7;
+
+export const titleRank = (maturityRating) =>
+  Object.hasOwn(TITLE_RANK, maturityRating) ? TITLE_RANK[maturityRating] : UNRESTRICTED;
+
+export const profileCap = (profile) => {
+  const level = profile?.maturityLevel;
+  const cap = level === undefined || level === "All" || !Object.hasOwn(TITLE_RANK, level)
+    ? UNRESTRICTED
+    : TITLE_RANK[level];
+  return profile?.isKids ? Math.min(cap, KIDS_CAP) : cap;
+};
+
+export const canProfileWatch = (profile, maturityRating) =>
+  titleRank(maturityRating) <= profileCap(profile);

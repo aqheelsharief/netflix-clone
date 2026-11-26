@@ -13,7 +13,8 @@ export type Movie = {
     match: number;
     isNew?: boolean;
     isTop10?: boolean;
-    videoUrl: string;
+    /** Mock data only. The API never sends the file path: video comes from /stream (signed URL). */
+    videoUrl?: string;
 };
 
 export type MovieRow = {

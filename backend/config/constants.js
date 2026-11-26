@@ -31,7 +31,20 @@ export const ERROR_CODES = Object.freeze({
   NOT_FOUND: 404,
   LINK_INVALID: 400,
   RATE_LIMITED: 429,
+  FORBIDDEN: 403,
+  // Streaming & progress (Task 2)
+  STREAM_TOKEN_INVALID: 401,
+  STREAM_TOKEN_EXPIRED: 401,
+  CONTENT_RESTRICTED: 403,
+  VIDEO_NOT_FOUND: 404,
+  VIDEO_UNAVAILABLE: 422,
+  UNSUPPORTED_CONTENT_TYPE: 400,
 });
+
+// What a progress row / stream token can point at. Only "movie" is playable today;
+// Task 5 (series) adds "episode" here and in services/contentResolver.js.
+export const PLAYABLE_CONTENT_TYPES = Object.freeze(["movie"]);
+export const CONTENT_TYPES = Object.freeze(["movie", "series", "episode"]);
 
 export const SECURITY_TOKEN_PURPOSES = Object.freeze({
   REVOKE: "revoke",

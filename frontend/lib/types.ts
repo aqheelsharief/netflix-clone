@@ -50,3 +50,33 @@ export type ApiErrorInfo = {
   retryAfterSec?: number;
   fields?: Record<string, string>;
 };
+
+// ---- Task 2: streaming + progress ----
+
+export type StreamGrant = {
+  /** Absolute URL, ready for <video src>. Contains a short-lived signed token. */
+  url: string;
+  expiresAt: string;
+  ttlSec: number;
+};
+
+export type PlaybackProgress = {
+  contentType: string;
+  contentId: string;
+  positionSec: number;
+  durationSec: number;
+  percent: number;
+  completed: boolean;
+  lastPlayedAt: string;
+  clientUpdatedAt: string | null;
+};
+
+export type ProgressPayload = {
+  profileId: string;
+  contentType: string;
+  contentId: string;
+  positionSec: number;
+  durationSec: number;
+  /** ms since epoch, taken when the position was read (not when the request is sent). */
+  clientTs: number;
+};

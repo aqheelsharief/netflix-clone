@@ -20,6 +20,8 @@ import axiosInstance from "@/lib/axios";
 import { allMovies, type Movie } from "@/lib/movie";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/Authcontext";
+import { streamApi } from "@/lib/api/streamApi";
+import { getApiError } from "@/lib/api/apiError";
 
 /*
 |--------------------------------------------------------------------------
@@ -44,7 +46,7 @@ type BackendMovie = {
 
   isTop10?: boolean;
 
-  videoUrl: string;
+  videoUrl?: string;
 
   trailerUrl?: string;
   director?: string;
@@ -59,35 +61,59 @@ type BackendMovie = {
 
 /*
 |--------------------------------------------------------------------------
-| API URL
+| Admin preview
 |--------------------------------------------------------------------------
-|
-| Example:
-| NEXT_PUBLIC_API_URL=http://localhost:5000/api
-|
+| The API no longer exposes video file paths or a public /uploads folder. An admin previews a
+| title through a short-lived signed stream URL (preview token, no profile needed).
 */
 
-const API_ORIGIN = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"
-).replace(/\/api\/?$/, "");
+function AdminPreview({ movieId }: { movieId: string }) {
+  const [src, setSrc] = useState("");
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const [message, setMessage] = useState("");
 
-/*
-|--------------------------------------------------------------------------
-| Video URL Helper
-|--------------------------------------------------------------------------
-*/
+  const load = async () => {
+    setState("loading");
+    try {
+      const grant = await streamApi.mint({ contentId: movieId, preview: true });
+      setSrc(grant.url);
+      setState("idle");
+    } catch (error) {
+      setMessage(getApiError(error, "Preview is not available").message);
+      setState("error");
+    }
+  };
 
-const getVideoUrl = (videoUrl?: string) => {
-  if (!videoUrl) {
-    return "";
+  if (src) {
+    return (
+      <video
+        src={src}
+        controls
+        autoPlay
+        preload="metadata"
+        className="w-full bg-black"
+        onError={() => {
+          setSrc("");
+          setMessage("The preview link expired or the file is missing. Try again.");
+          setState("error");
+        }}
+      />
+    );
   }
 
-  if (videoUrl.startsWith("http://") || videoUrl.startsWith("https://")) {
-    return videoUrl;
-  }
-
-  return `${API_ORIGIN}${videoUrl.startsWith("/") ? "" : "/"}${videoUrl}`;
-};
+  return (
+    <div className="w-full bg-black/60 px-4 py-3 text-sm">
+      <button
+        onClick={load}
+        disabled={state === "loading"}
+        className="rounded bg-white/10 px-3 py-1.5 font-medium hover:bg-white/20 disabled:opacity-50"
+      >
+        {state === "loading" ? "Loading preview..." : "Load video preview"}
+      </button>
+      {state === "error" && <p className="mt-2 text-red-400">{message}</p>}
+    </div>
+  );
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -1277,14 +1303,7 @@ const UploadPage = () => {
 
                   {/* Video */}
 
-                  {movie.videoUrl && (
-                    <video
-                      src={getVideoUrl(movie.videoUrl)}
-                      controls
-                      preload="metadata"
-                      className="w-full bg-black"
-                    />
-                  )}
+                  <AdminPreview movieId={movie._id} />
 
                   {/* Details */}
 

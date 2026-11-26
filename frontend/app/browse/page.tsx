@@ -10,7 +10,11 @@ import { useAuth } from "@/context/Authcontext";
 import axiosInstance from "@/lib/axios";
 import { Movie } from "@/lib/movie";
 import { toMovie, type ApiMovie } from "@/lib/movieApi";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { progressApi } from "@/lib/api/progressApi";
+import { PLAYER_CONFIG } from "@/lib/playerConfig";
+import { useToast } from "@/components/ui/Toast";
+import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function NavbarWithSuspense() {
   return (
@@ -22,6 +26,8 @@ function NavbarWithSuspense() {
 
 function BrowseContent() {
   const { selectedProfile } = useAuth();
+  const router = useRouter();
+  const toast = useToast();
 
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -32,6 +38,98 @@ function BrowseContent() {
 
   const [recommended, setRecommended] = useState<Movie[]>([]);
   const [recommendationLoading, setRecommendationLoading] = useState(true);
+
+  // Continue Watching: per profile, kept in sync with the server (other devices included).
+  const [continueItems, setContinueItems] = useState<{ movie: Movie; percent: number }[]>([]);
+  const [continueLoading, setContinueLoading] = useState(true);
+  // "Remove" waits PLAYER_CONFIG.undoRemoveMs before telling the server, so Undo needs no endpoint.
+  const [undo, setUndo] = useState<{ movie: Movie; percent: number } | null>(null);
+  const removal = useRef<{ profileId: string; movieId: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const lastContinueFetch = useRef(0);
+  const profileId: string | undefined = selectedProfile?._id;
+
+  const loadContinue = useCallback(async () => {
+    if (!profileId) return;
+    lastContinueFetch.current = Date.now();
+    try {
+      const items = await progressApi.continueWatching(profileId);
+      // The profile may have changed while waiting: ignore a late answer for another profile.
+      if (profileId !== selectedProfileIdRef.current) return;
+      setContinueItems(items.map((item) => ({ movie: toMovie(item.movie), percent: item.progress.percent })));
+    } catch {
+      /* the row is optional: keep what we have, the rest of the page still works */
+    } finally {
+      setContinueLoading(false);
+    }
+  }, [profileId]);
+
+  const selectedProfileIdRef = useRef<string | undefined>(profileId);
+  selectedProfileIdRef.current = profileId;
+
+  useEffect(() => {
+    setContinueItems([]); // never show another profile's row while loading
+    setContinueLoading(true);
+    void loadContinue();
+  }, [loadContinue]);
+
+  // Came back to this tab (maybe after watching on another device): refresh, at most every 10 s.
+  useEffect(() => {
+    const refetch = () => {
+      if (document.visibilityState === "hidden") return;
+      if (Date.now() - lastContinueFetch.current < PLAYER_CONFIG.continueRefetchThrottleMs) return;
+      void loadContinue();
+    };
+    window.addEventListener("focus", refetch);
+    document.addEventListener("visibilitychange", refetch);
+    return () => {
+      window.removeEventListener("focus", refetch);
+      document.removeEventListener("visibilitychange", refetch);
+    };
+  }, [loadContinue]);
+
+  const commitRemoval = useCallback(async () => {
+    const pending = removal.current;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    removal.current = null;
+    setUndo(null);
+    try {
+      await progressApi.removeFromContinue(pending.profileId, pending.movieId);
+    } catch {
+      toast.error("Could not remove it. Please try again.");
+      void loadContinue(); // the row comes back, matching the server
+    }
+  }, [loadContinue, toast]);
+
+  const removeFromContinue = async (movie: Movie) => {
+    if (!profileId) return;
+    await commitRemoval(); // a second removal commits the first one right away
+    const item = continueItems.find((entry) => entry.movie.id === movie.id);
+    setContinueItems((items) => items.filter((entry) => entry.movie.id !== movie.id));
+    if (item) setUndo(item);
+    removal.current = {
+      profileId,
+      movieId: movie.id,
+      timer: setTimeout(() => void commitRemoval(), PLAYER_CONFIG.undoRemoveMs),
+    };
+  };
+
+  const undoRemoval = () => {
+    const pending = removal.current;
+    if (!pending || !undo) return;
+    clearTimeout(pending.timer);
+    removal.current = null;
+    setContinueItems((items) => [undo, ...items]);
+    setUndo(null);
+  };
+
+  // Leaving the page inside the undo window must still remove it.
+  useEffect(() => () => void commitRemoval(), [commitRemoval]);
+
+  const progressById = useMemo(
+    () => Object.fromEntries(continueItems.map((item) => [item.movie.id, item.percent])),
+    [continueItems],
+  );
 
   const handleSelectMovie = (movie: Movie) => {
     setSelectedMovie(movie);
@@ -154,6 +252,20 @@ function BrowseContent() {
             {hero && <HeroBanner movie={hero} onMoreInfo={handleSelectMovie} />}
 
             <div className="relative z-20 -mt-16 md:-mt-32 pb-12">
+              {continueLoading && (
+                <div className="mx-4 md:mx-12 mb-8 md:mb-12 h-40 rounded-md bg-white/5 animate-pulse" />
+              )}
+
+              {continueItems.length > 0 && (
+                <MovieRow
+                  title={`Continue Watching for ${selectedProfile?.name ?? "You"}`}
+                  movies={continueItems.map((item) => item.movie)}
+                  progressById={progressById}
+                  onSelectMovie={(movie) => router.push(`/watch/${movie.id}`)}
+                  onRemove={removeFromContinue}
+                />
+              )}
+
               {recommendationLoading ? (
                 <div className="mx-4 md:mx-12 mb-8 md:mb-12 h-40 rounded-md bg-white/5 animate-pulse" />
               ) : (
@@ -203,6 +315,18 @@ function BrowseContent() {
           </>
         )}
       </main>
+
+      {undo && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 z-[100] flex -translate-x-1/2 items-center gap-4 rounded-md border border-white/10 bg-[#1f1f1f] px-4 py-3 text-sm text-white shadow-xl"
+        >
+          <span>Removed &quot;{undo.movie.title}&quot; from Continue Watching</span>
+          <button className="font-bold underline underline-offset-2" onClick={undoRemoval}>
+            Undo
+          </button>
+        </div>
+      )}
 
       <MovieDetailModal
         movie={selectedMovie}

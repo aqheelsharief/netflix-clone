@@ -17,15 +17,35 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PLAYER_CONFIG } from "@/lib/playerConfig";
+import OfflineBanner from "@/components/OfflineBanner";
+import ResumeToast from "@/components/ResumeToast";
+
+export type PlayerTickReason = "interval" | "pause" | "seeked" | "ended" | "hidden" | "exit" | "startover";
 
 type VideoPlayerProps = {
   src: string;
   poster: string;
   title: string;
   onExit: () => void;
+  /** Where to start (seconds). Applied once, when the first source loads. */
+  startAt?: number;
+  /** Position reports for the progress saver. */
+  onTick?: (snapshot: { positionSec: number; durationSec: number }, reason: PlayerTickReason) => void;
+  /** Fired once, when the first frame really plays. */
+  onPlaybackStart?: () => void;
+  /** The <video> failed (expired token, network, bad range). The parent should mint a fresh src. */
+  onStreamError?: () => void;
+  /** Fatal error to show instead of the picture. */
+  error?: string | null;
+  onRetry?: () => void;
+  /** Shown while the connection to the progress API is down. */
+  offline?: boolean;
+  /** "Resumed from 12:34" toast text, with a Start over button. */
+  resumedFrom?: number | null;
 };
 
-function formatTime(seconds: number): string {
+export function formatTime(seconds: number): string {
   if (!isFinite(seconds)) return "0:00";
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
@@ -41,6 +61,14 @@ export default function VideoPlayer({
   poster,
   title,
   onExit,
+  startAt = 0,
+  onTick,
+  onPlaybackStart,
+  onStreamError,
+  error = null,
+  onRetry,
+  offline = false,
+  resumedFrom = null,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -57,17 +85,43 @@ export default function VideoPlayer({
   const [showSettings, setShowSettings] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [resumeToast, setResumeToast] = useState(resumedFrom);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Callbacks and values the long-lived listeners read, so the listeners never go stale.
+  const onTickRef = useRef(onTick);
+  const onStartRef = useRef(onPlaybackStart);
+  const onErrorRef = useRef(onStreamError);
+  onTickRef.current = onTick;
+  onStartRef.current = onPlaybackStart;
+  onErrorRef.current = onStreamError;
+
+  const lastTimeRef = useRef(0); // where we were, survives a src swap
+  const wasPlayingRef = useRef(true);
+  const pendingSeekRef = useRef<number | null>(startAt > 0 ? startAt : null);
+  const startedRef = useRef(false);
+  const errorCountRef = useRef(0);
+
+  const emit = useCallback((reason: PlayerTickReason) => {
+    const video = videoRef.current;
+    if (!video || !onTickRef.current) return;
+    const durationSec = video.duration;
+    if (!Number.isFinite(durationSec) || durationSec <= 0) return;
+    const positionSec = reason === "ended" ? durationSec : video.currentTime;
+    onTickRef.current({ positionSec, durationSec }, reason);
+  }, []);
+
+  const safePlay = useCallback(() => {
+    // Browsers reject play() when autoplay is blocked or the source changed meanwhile: not an error for us.
+    videoRef.current?.play().catch(() => {});
+  }, []);
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
-    if (video.paused) {
-      video.play();
-    } else {
-      video.pause();
-    }
-  }, []);
+    if (video.paused) safePlay();
+    else video.pause();
+  }, [safePlay]);
 
   const toggleMute = useCallback(() => {
     const video = videoRef.current;
@@ -76,13 +130,16 @@ export default function VideoPlayer({
     setMuted(video.muted);
   }, []);
 
+  const seekTo = (seconds: number) => {
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(video.duration)) return; // metadata not loaded yet: nothing to seek in
+    video.currentTime = Math.max(0, Math.min(video.duration, seconds));
+  };
+
   const skip = (seconds: number) => {
     const video = videoRef.current;
     if (!video) return;
-    video.currentTime = Math.max(
-      0,
-      Math.min(video.duration, video.currentTime + seconds),
-    );
+    seekTo(video.currentTime + seconds);
   };
 
   const handleVolumeChange = (value: number) => {
@@ -95,18 +152,17 @@ export default function VideoPlayer({
   };
 
   const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
-    const video = videoRef.current;
-    if (!video || !duration) return;
+    if (!duration) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const pct = (e.clientX - rect.left) / rect.width;
-    video.currentTime = pct * duration;
+    const pct = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    seekTo(pct * duration);
   };
 
   const toggleFullscreen = useCallback(() => {
     if (!document.fullscreenElement) {
-      containerRef.current?.requestFullscreen();
+      containerRef.current?.requestFullscreen().catch(() => {});
     } else {
-      document.exitFullscreen();
+      document.exitFullscreen().catch(() => {});
     }
   }, []);
 
@@ -122,15 +178,49 @@ export default function VideoPlayer({
     }, 3500);
   }, []);
 
+  // A new src (a refreshed token) must continue where we were, not restart.
+  const prevSrcRef = useRef(src);
+  useEffect(() => {
+    if (prevSrcRef.current !== src) {
+      prevSrcRef.current = src;
+      pendingSeekRef.current = lastTimeRef.current > 0 ? lastTimeRef.current : null;
+      setLoading(true);
+    }
+  }, [src]);
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
-    const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
-    const onTimeUpdate = () => setCurrentTime(video.currentTime);
+    let stallTimer: ReturnType<typeof setTimeout> | null = null;
+    let seekTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const onPlay = () => {
+      wasPlayingRef.current = true;
+      setPlaying(true);
+    };
+    const onPause = () => {
+      setPlaying(false);
+      if (!video.ended) {
+        wasPlayingRef.current = false;
+        emit("pause");
+      }
+    };
+    const onTimeUpdate = () => {
+      lastTimeRef.current = video.currentTime;
+      setCurrentTime(video.currentTime);
+    };
     const onLoadedMetadata = () => {
       setDuration(video.duration);
+      const target = pendingSeekRef.current;
+      pendingSeekRef.current = null;
+      if (target !== null && Number.isFinite(video.duration) && target < video.duration - PLAYER_CONFIG.resumeEndGuardSec) {
+        video.currentTime = target;
+      }
+      if (wasPlayingRef.current) safePlay();
+    };
+    const onCanPlay = () => {
+      clearStall();
       setLoading(false);
     };
     const onProgress = () => {
@@ -138,33 +228,117 @@ export default function VideoPlayer({
         setBuffered(video.buffered.end(video.buffered.length - 1));
       }
     };
-    const onWaiting = () => setLoading(true);
-    const onPlaying = () => setLoading(false);
+    // Buffering for more than 10 s = a dead connection or an expired token: ask for a fresh URL.
+    const clearStall = () => {
+      if (stallTimer) clearTimeout(stallTimer);
+      stallTimer = null;
+    };
+    const onWaiting = () => {
+      setLoading(true);
+      if (!stallTimer) {
+        stallTimer = setTimeout(() => {
+          stallTimer = null;
+          errorCountRef.current += 1;
+          onErrorRef.current?.();
+        }, PLAYER_CONFIG.stallMs);
+      }
+    };
+    const onPlaying = () => {
+      clearStall();
+      setLoading(false);
+      errorCountRef.current = 0;
+      if (!startedRef.current) {
+        startedRef.current = true;
+        onStartRef.current?.();
+      }
+    };
+    // Dragging or clicking around produces many "seeked" events: one save, 1 s after the last.
+    const onSeeked = () => {
+      if (seekTimer) clearTimeout(seekTimer);
+      seekTimer = setTimeout(() => emit("seeked"), PLAYER_CONFIG.seekDebounceMs);
+    };
+    const onEnded = () => emit("ended");
     const onVolumeChange = () => {
       setVolume(video.volume);
       setMuted(video.muted);
+    };
+    const onVideoError = () => {
+      clearStall();
+      setLoading(false);
+      // Usually an expired stream token or a dropped connection. Ask the parent for a fresh URL.
+      errorCountRef.current += 1;
+      onErrorRef.current?.();
     };
 
     video.addEventListener("play", onPlay);
     video.addEventListener("pause", onPause);
     video.addEventListener("timeupdate", onTimeUpdate);
     video.addEventListener("loadedmetadata", onLoadedMetadata);
+    video.addEventListener("canplay", onCanPlay);
     video.addEventListener("progress", onProgress);
     video.addEventListener("waiting", onWaiting);
     video.addEventListener("playing", onPlaying);
+    video.addEventListener("seeked", onSeeked);
+    video.addEventListener("ended", onEnded);
     video.addEventListener("volumechange", onVolumeChange);
+    video.addEventListener("error", onVideoError);
 
     return () => {
+      if (stallTimer) clearTimeout(stallTimer);
+      if (seekTimer) clearTimeout(seekTimer);
       video.removeEventListener("play", onPlay);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("timeupdate", onTimeUpdate);
       video.removeEventListener("loadedmetadata", onLoadedMetadata);
+      video.removeEventListener("canplay", onCanPlay);
       video.removeEventListener("progress", onProgress);
       video.removeEventListener("waiting", onWaiting);
       video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("seeked", onSeeked);
+      video.removeEventListener("ended", onEnded);
       video.removeEventListener("volumechange", onVolumeChange);
+      video.removeEventListener("error", onVideoError);
+    };
+  }, [emit, safePlay]);
+
+  // Autosave while playing.
+  useEffect(() => {
+    if (!playing) return;
+    const id = setInterval(() => emit("interval"), PLAYER_CONFIG.saveIntervalMs);
+    return () => clearInterval(id);
+  }, [playing, emit]);
+
+  // Tab hidden / page closing: send the position with a request that survives the page.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") emit("hidden");
+    };
+    const onPageHide = () => emit("hidden");
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [emit]);
+
+  // Leaving the player inside the app (Exit button, Escape, back button): final save.
+  useEffect(() => {
+    const video = videoRef.current;
+    return () => {
+      if (!video) return;
+      const durationSec = video.duration;
+      if (onTickRef.current && Number.isFinite(durationSec) && durationSec > 0) {
+        onTickRef.current({ positionSec: video.ended ? durationSec : video.currentTime, durationSec }, "exit");
+      }
     };
   }, []);
+
+  useEffect(() => {
+    if (resumeToast === null) return;
+    const id = setTimeout(() => setResumeToast(null), 6000);
+    return () => clearTimeout(id);
+  }, [resumeToast]);
 
   useEffect(() => {
     const onFullscreenChange = () =>
@@ -235,13 +409,14 @@ export default function VideoPlayer({
         className="w-full h-full object-contain"
         autoPlay
         playsInline
+        preload="auto"
         onClick={(e) => {
           e.stopPropagation();
           togglePlay();
         }}
       />
 
-      {loading && (
+      {loading && !error && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <div className="w-12 h-12 border-4 border-white/20 border-t-red-600 rounded-full animate-spin" />
         </div>
@@ -418,7 +593,43 @@ export default function VideoPlayer({
         </div>
       </div>
 
-      {!playing && !loading && (
+      {error && (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-black/90 px-6 text-center">
+          <p className="text-white text-lg font-semibold">Playback problem</p>
+          <p className="text-white/70 max-w-md">{error}</p>
+          <div className="flex gap-3">
+            {onRetry && (
+              <button
+                onClick={onRetry}
+                className="bg-white text-black font-bold px-6 py-2 rounded-md hover:bg-white/80 transition-colors"
+              >
+                Try again
+              </button>
+            )}
+            <button
+              onClick={onExit}
+              className="border border-white/40 text-white px-6 py-2 rounded-md hover:bg-white/10 transition-colors"
+            >
+              Back
+            </button>
+          </div>
+        </div>
+      )}
+
+      {offline && !error && <OfflineBanner />}
+
+      {resumeToast !== null && !error && (
+        <ResumeToast
+          positionSec={resumeToast}
+          onStartOver={() => {
+            seekTo(0);
+            setResumeToast(null);
+            emit("startover");
+          }}
+        />
+      )}
+
+      {!playing && !loading && !error && (
         <button
           onClick={(e) => {
             e.stopPropagation();
