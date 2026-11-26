@@ -7,6 +7,12 @@ const int = (name, fallback) => {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 
+// Like int(), but allows decimals and 0 (needed for the recommendation weights).
+const float = (name, fallback) => {
+  const n = Number.parseFloat(process.env[name] ?? "");
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+
 const parseTrustProxy = () => {
   const raw = (process.env.TRUST_PROXY ?? "").trim().toLowerCase();
   if (raw === "") return process.env.NODE_ENV === "production" ? 1 : false;
@@ -117,6 +123,61 @@ export const env = {
   get PROGRESS_RATE_PER_MIN() {
     return int("PROGRESS_RATE_PER_MIN", 120);
   },
+
+  // ---- Recommendations (Task 1) ----
+  // Empty key = "AI off": the engine still works with the heuristic ranking.
+  get GROQ_API_KEY() {
+    return (process.env.GROQ_API_KEY || "").trim();
+  },
+  // Default is the model the old code used. Verify it against Groq's /models list before stage C.
+  get GROQ_MODEL() {
+    return (process.env.GROQ_MODEL || "").trim() || "openai/gpt-oss-120b";
+  },
+  get GROQ_TIMEOUT_MS() {
+    return int("GROQ_TIMEOUT_MS", 6000);
+  },
+  get GROQ_COOLDOWN_SEC() {
+    return int("GROQ_COOLDOWN_SEC", 60);
+  },
+  get REC_WEIGHT_AI() {
+    return float("REC_WEIGHT_AI", 0.35);
+  },
+  get REC_WEIGHT_SIM() {
+    return float("REC_WEIGHT_SIM", 0.3);
+  },
+  get REC_WEIGHT_POP() {
+    return float("REC_WEIGHT_POP", 0.15);
+  },
+  get REC_WEIGHT_FB() {
+    return float("REC_WEIGHT_FB", 0.2);
+  },
+  get REC_CANDIDATE_CAP() {
+    return int("REC_CANDIDATE_CAP", 300);
+  },
+  get REC_AI_CANDIDATES() {
+    return int("REC_AI_CANDIDATES", 40);
+  },
+  get REC_RESULT_CAP() {
+    return int("REC_RESULT_CAP", 100);
+  },
+  get REC_CACHE_TTL_SEC() {
+    return int("REC_CACHE_TTL_SEC", 600);
+  },
+  get REC_CACHE_MAX_ENTRIES() {
+    return int("REC_CACHE_MAX_ENTRIES", 500);
+  },
+  get REC_AI_CACHE_TTL_SEC() {
+    return int("REC_AI_CACHE_TTL_SEC", 1800);
+  },
+  get REC_HALF_LIFE_DAYS() {
+    return int("REC_HALF_LIFE_DAYS", 30);
+  },
+  get REC_RATE_PER_MIN() {
+    return int("REC_RATE_PER_MIN", 60);
+  },
+  get FEEDBACK_RATE_PER_MIN() {
+    return int("FEEDBACK_RATE_PER_MIN", 60);
+  },
 };
 
 export const validateEnv = () => {
@@ -148,6 +209,11 @@ export const validateEnv = () => {
   }
   if (env.isProduction && env.JWT_SECRET && env.JWT_SECRET.length < 32) {
     problems.push("JWT_SECRET should be at least 32 characters in production");
+  }
+  // Warning only: the weights are normalized to sum 1 anyway (config/recommendation.js).
+  const weightSum = env.REC_WEIGHT_AI + env.REC_WEIGHT_SIM + env.REC_WEIGHT_POP + env.REC_WEIGHT_FB;
+  if (Math.abs(weightSum - 1) > 1e-9) {
+    console.warn(`[rec] REC_WEIGHT_* sum to ${weightSum}, not 1. They will be normalized.`);
   }
   if (problems.length) {
     console.error(

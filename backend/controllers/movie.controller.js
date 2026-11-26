@@ -4,6 +4,11 @@ import PlaybackProgress from "../models/PlaybackProgress.js";
 import ViewEvent from "../models/ViewEvent.js";
 import HttpError from "../utils/HttpError.js";
 import { videoUrlFor, deleteVideoByUrl } from "../config/paths.js";
+import { invalidation } from "../services/recommendation/index.js";
+
+// The fields recommendations depend on. Other edits (video path, trailer...) need no invalidation.
+const recSignature = (movie) =>
+  JSON.stringify([movie.title, movie.genres, movie.cast, movie.language, movie.maturityRating, movie.isPublished]);
 
 /*
 | Express 5 sends errors from async handlers to the error middleware by itself,
@@ -136,6 +141,8 @@ export const createMovie = async (req, res) => {
     releaseDate: parseReleaseDate(body.releaseDate),
   });
 
+  invalidation.onCatalogChanged();
+
   res.status(201).json({
     success: true,
     message: "Movie created successfully",
@@ -218,6 +225,7 @@ export const updateMovie = async (req, res) => {
   if (!movie) throw new HttpError(404, "Movie not found");
 
   const body = req.body ?? {};
+  const before = recSignature(movie);
 
   // Required text fields: if sent, they cannot be empty.
   for (const key of [
@@ -268,6 +276,8 @@ export const updateMovie = async (req, res) => {
 
   await movie.save();
 
+  if (recSignature(movie) !== before) invalidation.onCatalogChanged();
+
   // Only delete the old video AFTER the save worked, so a failed save never
   // leaves the database pointing at a file that no longer exists.
   if (oldVideoUrl) await deleteVideoByUrl(oldVideoUrl);
@@ -299,6 +309,8 @@ export const deleteMovie = async (req, res) => {
     PlaybackProgress.deleteMany({ contentType: "movie", contentId: movieId }),
     ViewEvent.deleteMany({ contentType: "movie", contentId: movieId }),
   ]);
+
+  invalidation.onMovieDeleted(movieId);
 
   await deleteVideoByUrl(movie.videoUrl);
 

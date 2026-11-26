@@ -1,7 +1,9 @@
 "use client";
 
 import { Movie } from "@/lib/movie";
+import type { FeedbackAction, FeedbackView } from "@/lib/types";
 import { ChevronDown, Play, Plus, ThumbsUp, X } from "lucide-react";
+import FeedbackMenu from "./FeedbackMenu";
 
 type MovieCardProps = {
   movie: Movie;
@@ -11,8 +13,10 @@ type MovieCardProps = {
   progressPct?: number;
   /** Shows a remove button on hover (Continue Watching). */
   onRemove?: (movie: Movie) => void;
+  /** Recommendation feedback (More like this / Not interested / Already watched). Without it the card is unchanged. */
+  feedback?: { view: FeedbackView; onAction: (movie: Movie, action: FeedbackAction) => void };
 };
-const MovieCard = ({ movie, onSelect, rank, progressPct, onRemove }: MovieCardProps) => {
+const MovieCard = ({ movie, onSelect, rank, progressPct, onRemove, feedback }: MovieCardProps) => {
   if (rank) {
     return (
       <div
@@ -53,9 +57,9 @@ const MovieCard = ({ movie, onSelect, rank, progressPct, onRemove }: MovieCardPr
         alt={movie.title}
         className="w-full h-full object-cover"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-300" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 transition-opacity duration-300" />
 
-      <div className="absolute bottom-0 left-0 right-0 p-3 opacity-0 group-hover/card:opacity-100 transition-opacity duration-300">
+      <div className="absolute bottom-0 left-0 right-0 p-3 opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 transition-opacity duration-300">
         <div className="flex items-center gap-2 mb-2">
           <button className="w-8 h-8 bg-white rounded-full flex items-center justify-center hover:bg-white/80 transition-colors">
             <Play className="w-4 h-4 fill-black text-black" />
@@ -63,9 +67,13 @@ const MovieCard = ({ movie, onSelect, rank, progressPct, onRemove }: MovieCardPr
           <button className="w-8 h-8 border-2 border-white/60 rounded-full flex items-center justify-center text-white hover:border-white transition-colors">
             <Plus className="w-4 h-4" />
           </button>
-          <button className="w-8 h-8 border-2 border-white/60 rounded-full flex items-center justify-center text-white hover:border-white transition-colors">
-            <ThumbsUp className="w-3.5 h-3.5" />
-          </button>
+          {feedback ? (
+            <FeedbackMenu title={movie.title} view={feedback.view} onAction={(action) => feedback.onAction(movie, action)} />
+          ) : (
+            <button className="w-8 h-8 border-2 border-white/60 rounded-full flex items-center justify-center text-white hover:border-white transition-colors">
+              <ThumbsUp className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             className="w-8 h-8 border-2 border-white/60 rounded-full flex items-center justify-center text-white hover:border-white transition-colors ml-auto"
             onClick={(e) => {
@@ -83,7 +91,9 @@ const MovieCard = ({ movie, onSelect, rank, progressPct, onRemove }: MovieCardPr
           )}
         </p>
         <div className="flex items-center gap-2 text-xs">
-          <span className="text-green-500 font-bold">{movie.match}% Match</span>
+          <span className="text-green-500 font-bold" title={movie.reason}>
+            {movie.matchPct ?? movie.match}% Match
+          </span>
           <span className="border border-white/40 text-white/70 px-1 text-[10px]">
             {movie.rating}
           </span>

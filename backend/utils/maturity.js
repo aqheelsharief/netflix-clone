@@ -23,3 +23,9 @@ export const profileCap = (profile) => {
 
 export const canProfileWatch = (profile, maturityRating) =>
   titleRank(maturityRating) <= profileCap(profile);
+
+const RATINGS = Object.freeze(["All", "7+", "13+", "16+", "18+"]);
+
+// Ratings a profile may see, e.g. Kids -> ["All","7+"], level "All" (no limit) -> all five.
+// Used for Mongo `$in` filters; canProfileWatch above is the per-title check. They always agree.
+export const allowedRatings = (profile) => RATINGS.filter((rating) => titleRank(rating) <= profileCap(profile));

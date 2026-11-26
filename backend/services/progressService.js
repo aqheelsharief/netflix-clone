@@ -17,6 +17,8 @@ export const mongoProgressStore = {
       { new: true },
     ),
   find: (key) => PlaybackProgress.findOne(key),
+  // Only the status, for "did this save change what we know about the viewer?" (recommendations).
+  findStatus: (key) => PlaybackProgress.findOne(key).select("completed").lean(),
   create: (doc) => PlaybackProgress.create(doc),
 };
 
@@ -31,7 +33,14 @@ const isDuplicateKey = (error) => error?.code === 11000;
 export const saveProgress = async (
   store,
   { user, profile, contentType, contentId, positionSec, durationSec, clientTs, sessionId = null },
-  { now = new Date(), completePercent = env.PROGRESS_COMPLETE_PERCENT, minSaveSec = env.PROGRESS_MIN_SAVE_SEC } = {},
+  {
+    now = new Date(),
+    completePercent = env.PROGRESS_COMPLETE_PERCENT,
+    minSaveSec = env.PROGRESS_MIN_SAVE_SEC,
+    // Called ONLY when a row is created or its completed flag flips, never on a plain heartbeat
+    // (a heartbeat every 15 s would clear the recommendation cache all the time).
+    onSignalChanged = null,
+  } = {},
 ) => {
   const computed = computeProgress({ positionSec, durationSec }, { completePercent });
   const ts = normalizeClientTs(clientTs, now);
@@ -46,8 +55,16 @@ export const saveProgress = async (
     completedAt: computed.completed ? now : null,
   };
 
+  const before = onSignalChanged ? await store.findStatus?.(key) : undefined;
+  const signal = (saved) => {
+    if (onSignalChanged && saved && (!before || Boolean(before.completed) !== Boolean(saved.completed))) onSignalChanged();
+  };
+
   let row = await store.updateIfNotNewer(key, fields, ts);
-  if (row) return { saved: true, stale: false, progress: row };
+  if (row) {
+    signal(row);
+    return { saved: true, stale: false, progress: row };
+  }
 
   const existing = await store.find(key);
   if (existing) return { saved: false, stale: true, progress: existing };
@@ -57,12 +74,16 @@ export const saveProgress = async (
 
   try {
     row = await store.create({ user, ...key, ...fields });
+    signal(row);
     return { saved: true, stale: false, progress: row };
   } catch (error) {
     if (!isDuplicateKey(error)) throw error;
     // Two devices saved for the first time at the same moment: one of them won the insert.
     row = await store.updateIfNotNewer(key, fields, ts);
-    if (row) return { saved: true, stale: false, progress: row };
+    if (row) {
+      signal(row);
+      return { saved: true, stale: false, progress: row };
+    }
     return { saved: false, stale: true, progress: await store.find(key) };
   }
 };
@@ -120,14 +141,23 @@ export const hideFromContinueWatching = (profileId, contentType, contentId) =>
   PlaybackProgress.updateOne({ profile: profileId, contentType, contentId }, { $set: { hidden: true } });
 
 // For Task 1 (recommendations): what this profile has started and finished.
+// `inProgress` and `completed` keep their Task 2 shape; `rows` adds lastPlayedAt, which the taste
+// profile needs for recency decay. Hidden rows are included on purpose: "removed from Continue
+// Watching" does not mean "not started".
 export const getWatchSignals = async (profileId) => {
   const rows = await PlaybackProgress.find({ profile: profileId, contentType: "movie" })
-    .select("contentId percent completed")
+    .select("contentId percent completed lastPlayedAt")
     .lean();
   return {
     inProgress: rows
       .filter((row) => !row.completed)
       .map((row) => ({ contentId: String(row.contentId), percent: row.percent })),
     completed: rows.filter((row) => row.completed).map((row) => String(row.contentId)),
+    rows: rows.map((row) => ({
+      contentId: String(row.contentId),
+      status: row.completed ? "completed" : "in_progress",
+      percent: row.percent,
+      lastPlayedAt: row.lastPlayedAt,
+    })),
   };
 };

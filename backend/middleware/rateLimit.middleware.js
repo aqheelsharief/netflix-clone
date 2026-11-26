@@ -63,3 +63,22 @@ export const streamTokenLimiter = rateLimit({
   keyGenerator: perUser,
   handler: handler("Too many playback requests. Try again in a moment."),
 });
+
+// ---- Recommendations & feedback (Task 1). Mount AFTER protect: they count per USER. ----
+// A normal Browse load is 1 home call plus a few "Load more" calls, so 60/min leaves room for tabs
+// and profile switching but stops loops. (Groq cost is bounded by the cache, not by this.)
+export const recommendationLimiter = rateLimit({
+  ...base,
+  windowMs: 60 * 1000,
+  limit: () => env.REC_RATE_PER_MIN,
+  keyGenerator: perUser,
+  handler: handler("Too many requests, slow down."),
+});
+
+export const feedbackLimiter = rateLimit({
+  ...base,
+  windowMs: 60 * 1000,
+  limit: () => env.FEEDBACK_RATE_PER_MIN,
+  keyGenerator: perUser,
+  handler: handler("Too many requests, slow down."),
+});

@@ -10,6 +10,11 @@ import { useAuth } from "@/context/Authcontext";
 import axiosInstance from "@/lib/axios";
 import { Movie } from "@/lib/movie";
 import { toMovie, type ApiMovie } from "@/lib/movieApi";
+import { recToMovie } from "@/lib/recToMovie";
+import type { FeedbackAction } from "@/lib/types";
+import { useFeedback } from "@/hooks/useFeedback";
+import { useRecommendationHome } from "@/hooks/useRecommendationHome";
+import { EmptyState } from "@/components/ui/StateViews";
 import { progressApi } from "@/lib/api/progressApi";
 import { PLAYER_CONFIG } from "@/lib/playerConfig";
 import { useToast } from "@/components/ui/Toast";
@@ -36,9 +41,6 @@ function BrowseContent() {
   const [moviesLoading, setMoviesLoading] = useState(true);
   const [moviesError, setMoviesError] = useState("");
 
-  const [recommended, setRecommended] = useState<Movie[]>([]);
-  const [recommendationLoading, setRecommendationLoading] = useState(true);
-
   // Continue Watching: per profile, kept in sync with the server (other devices included).
   const [continueItems, setContinueItems] = useState<{ movie: Movie; percent: number }[]>([]);
   const [continueLoading, setContinueLoading] = useState(true);
@@ -47,6 +49,20 @@ function BrowseContent() {
   const removal = useRef<{ profileId: string; movieId: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const lastContinueFetch = useRef(0);
   const profileId: string | undefined = selectedProfile?._id;
+
+  // Recommendations (server-ranked rows) and the feedback marks of the active profile.
+  const home = useRecommendationHome(profileId);
+  const feedback = useFeedback(profileId, { onHide: home.removeItem, onRestore: home.restoreItem });
+  const { merge: mergeFeedback, apply: applyFeedback } = feedback;
+  useEffect(() => {
+    mergeFeedback(home.items); // items carry their own feedback state: no extra request
+  }, [home.items, mergeFeedback]);
+  const onFeedback = useCallback((movie: Movie, action: FeedbackAction) => void applyFeedback(movie, action), [applyFeedback]);
+  const recRows = useMemo(
+    () => home.rows.map((row) => ({ key: row.key, title: row.title, movies: row.items.map(recToMovie) })),
+    [home.rows],
+  );
+  const noop = useCallback(() => {}, []);
 
   const loadContinue = useCallback(async () => {
     if (!profileId) return;
@@ -159,58 +175,35 @@ function BrowseContent() {
     fetchMovies();
   }, [fetchMovies]);
 
-  useEffect(() => {
-    if (!selectedProfile) return;
-    let cancelled = false;
+  // Everything below is built from the real movies in the database, minus the titles this profile
+  // marked Not interested or Already watched (filtered at render time, so Undo brings them back at once).
+  const visibleMovies = useMemo(
+    () => movies.filter((movie) => !feedback.hiddenIds.has(movie.id)),
+    [movies, feedback.hiddenIds],
+  );
 
-    const fetchRecommendations = async () => {
-      try {
-        setRecommendationLoading(true);
-        const response = await axiosInstance.get("/recommendations", {
-          params: { profileId: selectedProfile._id },
-        });
-        if (cancelled) return;
-        const list: ApiMovie[] = response.data?.movies || [];
-        setRecommended(list.map(toMovie));
-      } catch (error) {
-        if (cancelled) return;
-        console.error("Failed to fetch recommendations:", error);
-        setRecommended([]);
-      } finally {
-        if (!cancelled) setRecommendationLoading(false);
-      }
-    };
-
-    fetchRecommendations();
-    // If the profile changes before the answer arrives, ignore the old answer.
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedProfile]);
-
-  // Everything below is built from the real movies in the database.
   const hero = useMemo(
     () =>
-      movies.find((movie) => movie.isTop10) ??
-      movies.find((movie) => movie.isNew) ??
-      movies[0] ??
+      visibleMovies.find((movie) => movie.isTop10) ??
+      visibleMovies.find((movie) => movie.isNew) ??
+      visibleMovies[0] ??
       null,
-    [movies],
+    [visibleMovies],
   );
 
   const top10 = useMemo(
-    () => movies.filter((movie) => movie.isTop10).slice(0, 10),
-    [movies],
+    () => visibleMovies.filter((movie) => movie.isTop10).slice(0, 10),
+    [visibleMovies],
   );
 
   const newReleases = useMemo(
-    () => movies.filter((movie) => movie.isNew),
-    [movies],
+    () => visibleMovies.filter((movie) => movie.isNew),
+    [visibleMovies],
   );
 
   const genreRows = useMemo(() => {
     const byGenre = new Map<string, Movie[]>();
-    for (const movie of movies) {
+    for (const movie of visibleMovies) {
       for (const genre of movie.genres) {
         if (!byGenre.has(genre)) byGenre.set(genre, []);
         byGenre.get(genre)!.push(movie);
@@ -219,7 +212,7 @@ function BrowseContent() {
     return [...byGenre.entries()]
       .filter(([, list]) => list.length >= 2)
       .map(([title, list]) => ({ title, movies: list }));
-  }, [movies]);
+  }, [visibleMovies]);
 
   return (
     <div className="min-h-screen bg-[#141414] overflow-x-hidden">
@@ -266,17 +259,50 @@ function BrowseContent() {
                 />
               )}
 
-              {recommendationLoading ? (
-                <div className="mx-4 md:mx-12 mb-8 md:mb-12 h-40 rounded-md bg-white/5 animate-pulse" />
-              ) : (
-                recommended.length > 0 && (
-                  <MovieRow
-                    title={`Top Picks for ${selectedProfile?.name ?? "You"}`}
-                    movies={recommended}
-                    onSelectMovie={handleSelectMovie}
-                  />
-                )
+              {home.status === "loading" && (
+                <>
+                  <MovieRow loading title="Top Picks" movies={[]} onSelectMovie={noop} />
+                  <MovieRow loading title="Because you watched" movies={[]} onSelectMovie={noop} />
+                  <MovieRow loading title="More for you" movies={[]} onSelectMovie={noop} />
+                </>
               )}
+
+              {home.status === "error" && (
+                <MovieRow
+                  title={`Top Picks for ${selectedProfile?.name ?? "You"}`}
+                  movies={[]}
+                  onSelectMovie={noop}
+                  error={home.error?.message}
+                  onRetry={home.retry}
+                />
+              )}
+
+              {home.status === "ready" && recRows.length === 0 && (
+                <div className="mx-4 md:mx-12 mb-8 md:mb-12">
+                  <EmptyState title="Nothing to recommend yet." hint="Watch or rate a few titles." />
+                </div>
+              )}
+
+              {home.status === "ready" &&
+                recRows.map((row, index) => (
+                  <MovieRow
+                    key={row.key}
+                    title={row.title}
+                    movies={row.movies}
+                    onSelectMovie={handleSelectMovie}
+                    feedbackFor={feedback.viewFor}
+                    onFeedback={onFeedback}
+                    subtitle={
+                      index === 0 && home.source === "cold_start"
+                        ? "Popular right now. Rate a few titles to personalize."
+                        : undefined
+                    }
+                    hasMore={index === 0 ? home.hasMore : undefined}
+                    onLoadMore={index === 0 ? home.loadMore : undefined}
+                    loadingMore={index === 0 ? home.loadingMore : undefined}
+                    loadMoreFailed={index === 0 ? home.loadMoreFailed : undefined}
+                  />
+                ))}
 
               {top10.length > 0 && (
                 <MovieRow
@@ -292,6 +318,8 @@ function BrowseContent() {
                   title="New Releases"
                   movies={newReleases}
                   onSelectMovie={handleSelectMovie}
+                  feedbackFor={feedback.viewFor}
+                  onFeedback={onFeedback}
                 />
               )}
 
@@ -301,13 +329,17 @@ function BrowseContent() {
                   title={row.title}
                   movies={row.movies}
                   onSelectMovie={handleSelectMovie}
+                  feedbackFor={feedback.viewFor}
+                  onFeedback={onFeedback}
                 />
               ))}
 
               <MovieRow
                 title="All Movies"
-                movies={movies}
+                movies={visibleMovies}
                 onSelectMovie={handleSelectMovie}
+                feedbackFor={feedback.viewFor}
+                onFeedback={onFeedback}
               />
 
               <Footer />
@@ -332,6 +364,8 @@ function BrowseContent() {
         movie={selectedMovie}
         open={modalOpen}
         onOpenChange={setModalOpen}
+        feedback={{ viewFor: feedback.viewFor, apply: feedback.apply }}
+        onSelectMovie={handleSelectMovie}
       />
     </div>
   );

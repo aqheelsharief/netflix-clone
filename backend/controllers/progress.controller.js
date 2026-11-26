@@ -11,6 +11,7 @@ import {
   publicProgress,
   saveProgress,
 } from "../services/progressService.js";
+import { invalidation } from "../services/recommendation/index.js";
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
@@ -51,7 +52,7 @@ export const putProgress = async (req, res) => {
     durationSec,
     clientTs,
     sessionId: req.session?._id ?? null,
-  });
+  }, { onSignalChanged: () => invalidation.onProgressSignalChanged(profile._id) });
 
   res.status(200).json({
     success: true,

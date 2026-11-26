@@ -80,3 +80,74 @@ export type ProgressPayload = {
   /** ms since epoch, taken when the position was read (not when the request is sent). */
   clientTs: number;
 };
+
+// ---------- Task 1: recommendations (mirrors the backend contract, field names unchanged) ----------
+
+export type RecSource = "ai" | "heuristic" | "cold_start" | "text";
+export type Sentiment = "not_interested" | "more_like_this" | null;
+export type FeedbackAction =
+  | "not_interested"
+  | "more_like_this"
+  | "already_watched"
+  | "clear_sentiment"
+  | "clear_watched";
+
+export interface RecItem {
+  id: string;
+  contentType: "movie";
+  title: string;
+  description?: string;
+  poster?: string;
+  backdrop?: string;
+  year?: number;
+  rating?: string;
+  duration?: string;
+  genres: string[];
+  cast?: string[];
+  language?: string;
+  maturityRating?: string;
+  isNew?: boolean;
+  isTop10?: boolean;
+  matchPct?: number;
+  reason?: string;
+  feedback?: { sentiment: Sentiment; watched: boolean };
+}
+
+export interface RecRow {
+  key: string;
+  title: string;
+  items: RecItem[];
+}
+
+export interface HomeResponse {
+  snapshotId: string;
+  source: RecSource;
+  generatedAt: string;
+  rows: RecRow[];
+  nextPage: number | null;
+}
+
+export type PageResponse =
+  | { snapshotId: string; page: number; items: RecItem[]; hasMore: boolean; reset?: false }
+  | ({ reset: true } & HomeResponse);
+
+export interface SearchResponse {
+  query: string;
+  source: "ai" | "text";
+  items: RecItem[];
+}
+
+export interface SimilarResponse {
+  seedId: string;
+  items: RecItem[];
+}
+
+export interface FeedbackState {
+  contentId: string;
+  contentType: "movie";
+  sentiment: Sentiment;
+  watched: boolean;
+}
+
+/** What the UI needs to draw a feedback control for one title. */
+export type FeedbackView = { sentiment: Sentiment; watched: boolean; busy: boolean };

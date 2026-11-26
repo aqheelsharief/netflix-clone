@@ -15,6 +15,9 @@ export type Movie = {
     isTop10?: boolean;
     /** Mock data only. The API never sends the file path: video comes from /stream (signed URL). */
     videoUrl?: string;
+    /** Recommendation rows only (set by recToMovie): the server's "92% match" and a short why. */
+    matchPct?: number;
+    reason?: string;
 };
 
 export type MovieRow = {

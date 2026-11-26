@@ -5,9 +5,13 @@ import MovieDetailModal from "@/components/MovieDetailModal";
 import Navbar from "@/components/Navbar";
 
 import { Movie } from "@/lib/movie";
-import { toMovie, type ApiMovie } from "@/lib/movieApi";
 import RequireAuth from "@/components/RequireAuth";
-import axiosInstance from "@/lib/axios";
+import { ErrorState, Skeleton } from "@/components/ui/StateViews";
+import { recommendationApi } from "@/lib/api/recommendationApi";
+import { getApiError } from "@/lib/api/apiError";
+import { recToMovie } from "@/lib/recToMovie";
+import { useFeedback } from "@/hooks/useFeedback";
+import axios from "axios";
 
 import { SearchIcon, Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -40,6 +44,10 @@ function SearchPage() {
   const [loading, setLoading] = useState(false);
 
   const [searchError, setSearchError] = useState("");
+  const [aiOrdered, setAiOrdered] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0); // Retry re-runs only the failed search
+  const profileId: string | undefined = selectedProfile?._id;
+  const feedback = useFeedback(profileId); // used by the title modal only; search results are never filtered
 
   useEffect(() => {
     const q = searchParams.get("q") || "";
@@ -47,41 +55,41 @@ function SearchPage() {
     setQuery(q);
   }, [searchParams]);
 
+  // Debounced (300 ms). A new query, a profile switch or leaving the page cancels the request in flight.
   useEffect(() => {
-    const searchMovies = async () => {
-      const searchQuery = query.trim();
-      if (!searchQuery || !selectedProfile) {
-        setSearchResults([]);
-        return;
-      }
+    const searchQuery = query.trim();
+    if (!searchQuery || !profileId) {
+      setSearchResults([]);
+      setSearchError("");
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    setSearchError("");
+    const timer = setTimeout(async () => {
       try {
-        setLoading(true);
-        setSearchError("");
-        const response = await axiosInstance.get("/recommendations/search", {
-          params: {
-            q: searchQuery,
-            profileId: selectedProfile._id,
-          },
-        });
-        const movies = response.data?.movies || response.data?.data || [];
-        const formattedMovies = movies.map((movie: ApiMovie) => toMovie(movie));
-        setSearchResults(formattedMovies);
-      } catch (error: any) {
-        console.error("Search recommendation error:", error);
+        const data = await recommendationApi.search(profileId, searchQuery, controller.signal);
+        setSearchResults(data.items.map(recToMovie));
+        setAiOrdered(data.source === "ai");
+      } catch (error) {
+        if (axios.isCancel(error)) return;
         setSearchResults([]);
         setSearchError(
-          error?.response?.data?.message || "Failed to search movies.",
+          getApiError(error).code === "RATE_LIMITED"
+            ? "Too many searches. Try again in a moment."
+            : "We couldn't search right now.",
         );
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
-    };
-    const timer = setTimeout(() => {
-      searchMovies();
-    }, 400);
+    }, 300);
 
-    return () => clearTimeout(timer);
-  }, [query, selectedProfile]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, profileId, reloadKey]);
 
   // Only real results from the backend. (The old fallback showed fake mock
   // movies whenever the API returned nothing.)
@@ -134,10 +142,18 @@ function SearchPage() {
             </p>
           </div>
         ) : loading ? (
-          <div className="py-20 flex flex-col items-center">
-            <Loader2 className="w-10 h-10 text-white/50 animate-spin mb-4" />
-
-            <p className="text-white/50">Finding movies for you...</p>
+          <div
+            aria-busy="true"
+            aria-label="Searching"
+            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 md:gap-4"
+          >
+            {Array.from({ length: 12 }, (_, i) => (
+              <Skeleton key={i} className="aspect-video" />
+            ))}
+          </div>
+        ) : searchError ? (
+          <div className="max-w-xl">
+            <ErrorState message={searchError} onRetry={() => setReloadKey((k) => k + 1)} />
           </div>
         ) : results.length === 0 ? (
           <div className="text-center py-20">
@@ -149,9 +165,6 @@ function SearchPage() {
               Try searching for a different title, genre, or actor.
             </p>
 
-            {searchError && (
-              <p className="text-red-400 text-xs mt-4">{searchError}</p>
-            )}
           </div>
         ) : (
           <>
@@ -161,7 +174,7 @@ function SearchPage() {
                 for "{query}"
               </h2>
 
-              {searchResults.length > 0 && (
+              {aiOrdered && searchResults.length > 0 && (
                 <p className="text-white/40 text-xs mt-2">
                   Personalized results based on your search and viewing
                   preferences.
@@ -198,9 +211,11 @@ function SearchPage() {
 
                   <div className="p-2 md:p-3">
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="text-green-500 text-xs font-bold">
-                        {movie.match}% Match
-                      </span>
+                      {movie.match > 0 && (
+                        <span className="text-green-500 text-xs font-bold">
+                          {movie.match}% Match
+                        </span>
+                      )}
 
                       <span className="text-white/40 text-xs">
                         {movie.year}
@@ -232,6 +247,8 @@ function SearchPage() {
         movie={selectedMovie}
         open={modalOpen}
         onOpenChange={setModalOpen}
+        feedback={{ viewFor: feedback.viewFor, apply: feedback.apply }}
+        onSelectMovie={handleSelectMovie}
       />
     </div>
   );

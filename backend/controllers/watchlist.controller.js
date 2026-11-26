@@ -4,6 +4,7 @@ import Watchlist from "../models/Watchlist.js";
 import Movie from "../models/Movie.js";
 import Profile from "../models/Profile.js";
 import HttpError from "../utils/HttpError.js";
+import { invalidation } from "../services/recommendation/index.js";
 
 /*
 | Returns the profile only if it belongs to the logged-in user.
@@ -88,6 +89,8 @@ export const addToWatchlist = async (req, res) => {
     movie: movieId,
   });
 
+  invalidation.onWatchlistChanged(profileId);
+
   await watchlistItem.populate({ path: "movie", select: "-videoUrl" });
 
   res.status(201).json({
@@ -117,6 +120,8 @@ export const removeFromWatchlist = async (req, res) => {
   });
 
   if (!deleted) throw new HttpError(404, "Movie is not in watchlist");
+
+  invalidation.onWatchlistChanged(profileId);
 
   res.status(200).json({
     success: true,

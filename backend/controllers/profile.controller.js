@@ -1,4 +1,5 @@
 import Profile from "../models/Profile.js";
+import { invalidation } from "../services/recommendation/index.js";
 
 const MATURITY_LEVELS = ["All", "7+", "13+", "16+", "18+"];
 
@@ -196,6 +197,8 @@ export const updateProfile = async (req, res) => {
       });
     }
 
+    const before = [profile.isKids, profile.maturityLevel, profile.language].join("|");
+
     if (name !== undefined) {
       if (!name.trim()) {
         return res.status(400).json({
@@ -246,6 +249,10 @@ export const updateProfile = async (req, res) => {
 
     await profile.save();
 
+    if ([profile.isKids, profile.maturityLevel, profile.language].join("|") !== before) {
+      invalidation.onProfileChanged(profile._id);
+    }
+
     return res.status(200).json({
       success: true,
       message: "Profile updated successfully",
@@ -295,6 +302,8 @@ export const deleteProfile = async (req, res) => {
     profile.isActive = false;
 
     await profile.save();
+
+    invalidation.onProfileDeleted(profile._id);
 
     return res.status(200).json({
       success: true,

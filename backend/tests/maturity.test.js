@@ -52,3 +52,44 @@ test("a profile with a missing level is unrestricted unless it is Kids", () => {
   assert.equal(canProfileWatch({ isKids: false }, "18+"), true);
   assert.equal(canProfileWatch({ isKids: true }, "13+"), false);
 });
+
+// ---- allowedRatings (Task 1) ----
+import { allowedRatings } from "../utils/maturity.js";
+
+test("allowedRatings: Kids -> All, 7+", () => {
+  assert.deepEqual(allowedRatings(kids), ["All", "7+"]);
+});
+
+test("allowedRatings: each level, and 'All' means everything", () => {
+  assert.deepEqual(allowedRatings(teen), ["All", "7+", "13+"]);
+  assert.deepEqual(allowedRatings(sixteen), ["All", "7+", "13+", "16+"]);
+  assert.deepEqual(allowedRatings(main), ["All", "7+", "13+", "16+", "18+"]);
+});
+
+test("allowedRatings: Kids wins over a high level", () => {
+  assert.deepEqual(allowedRatings({ isKids: true, maturityLevel: "18+" }), ["All", "7+"]);
+});
+
+test("allowedRatings and canProfileWatch agree for every rating and profile", () => {
+  const profiles = [kids, main, teen, sixteen, { isKids: true, maturityLevel: "All" }, {}, null];
+  for (const profile of profiles) {
+    const list = allowedRatings(profile);
+    for (const rating of ["All", "7+", "13+", "16+", "18+"]) {
+      assert.equal(list.includes(rating), canProfileWatch(profile, rating), `${JSON.stringify(profile)} / ${rating}`);
+    }
+  }
+});
+
+test("unknown or missing rating: never in a restricted profile's list (fails closed)", () => {
+  for (const profile of [kids, teen, sixteen]) {
+    for (const rating of ["R", "", undefined, null]) {
+      assert.equal(allowedRatings(profile).includes(rating), false);
+      assert.equal(canProfileWatch(profile, rating), false);
+    }
+  }
+  // Known edge: such a title counts as 18+, so an unrestricted profile may watch it (canProfileWatch)
+  // but the Mongo $in list only has the five real ratings. The candidate query therefore skips
+  // untagged titles for everyone. Fail-closed by design; run `npm run migrate:maturity` to tag them.
+  assert.equal(canProfileWatch(main, "R"), true);
+  assert.equal(allowedRatings(main).includes("R"), false);
+});

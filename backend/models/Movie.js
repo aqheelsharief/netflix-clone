@@ -138,4 +138,7 @@ movieSchema.index({
   isNewRelease: 1,
 });
 
+// Recommendation candidates: published titles of the allowed ratings, most viewed first (Task 1).
+movieSchema.index({ isPublished: 1, maturityRating: 1, views: -1 });
+
 export default mongoose.model("Movie", movieSchema);
