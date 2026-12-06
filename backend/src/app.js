@@ -13,6 +13,9 @@ import streamRoutes from "../routes/stream.routes.js";
 import progressRoutes from "../routes/progress.routes.js";
 import continueWatchingRoutes from "../routes/continueWatching.routes.js";
 import viewsRoutes from "../routes/views.routes.js";
+import seriesRoutes from "../routes/series.routes.js";
+import seasonRoutes from "../routes/season.routes.js";
+import episodeRoutes from "../routes/episode.routes.js";
 import { env } from "../config/env.js";
 import { notFound, errorHandler } from "../middleware/error.middleware.js";
 
@@ -55,6 +58,9 @@ app.use("/api/stream", streamRoutes);
 app.use("/api/progress", progressRoutes);
 app.use("/api/continue-watching", continueWatchingRoutes);
 app.use("/api/views", viewsRoutes);
+app.use("/api/series", seriesRoutes);
+app.use("/api/seasons", seasonRoutes);
+app.use("/api/episodes", episodeRoutes);
 
 // NOTE: there is deliberately NO public /uploads route any more. Videos are only reachable through
 // /api/stream/:id with a signed, short-lived token (see controllers/stream.controller.js).

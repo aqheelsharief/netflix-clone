@@ -29,3 +29,13 @@ const RATINGS = Object.freeze(["All", "7+", "13+", "16+", "18+"]);
 // Ratings a profile may see, e.g. Kids -> ["All","7+"], level "All" (no limit) -> all five.
 // Used for Mongo `$in` filters; canProfileWatch above is the per-title check. They always agree.
 export const allowedRatings = (profile) => RATINGS.filter((rating) => titleRank(rating) <= profileCap(profile));
+
+// ---- Task 5 additions (additive; nothing above changed) ----
+
+// The highest rank this profile may watch (7 for Kids, 18 = no limit). Same number profileCap returns.
+export const ceilingRank = (profile) => profileCap(profile);
+
+// Mongo filter for Movie/Series queries: {} when the profile has no limit, otherwise
+// { maturityRating: { $in: [...] } }. Spread it into the query: { isPublished: true, ...maturityFilter(p) }.
+export const maturityFilter = (profile) =>
+  ceilingRank(profile) >= UNRESTRICTED ? {} : { maturityRating: { $in: allowedRatings(profile) } };

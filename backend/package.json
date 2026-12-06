@@ -11,7 +11,11 @@
     "migrate:maturity": "node scripts/migrate-maturity.js",
     "seed:rec": "node scripts/seedRecDemo.js",
     "check:videos": "node scripts/checkVideos.js",
-    "preview:emails": "node scripts/previewEmails.js"
+    "preview:emails": "node scripts/previewEmails.js",
+    "migrate:task5": "node scripts/migrate-task5.js",
+    "seed:series": "node scripts/seed-series.js",
+    "sweep:videos": "node scripts/sweep-orphan-videos.js",
+    "smoke:task5": "node scripts/task5-smoke.mjs"
   },
   "keywords": [],
   "author": "",

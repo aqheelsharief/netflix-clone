@@ -3,8 +3,19 @@ import Watchlist from "../models/Watchlist.js";
 import PlaybackProgress from "../models/PlaybackProgress.js";
 import ViewEvent from "../models/ViewEvent.js";
 import HttpError from "../utils/HttpError.js";
+import { canProfileWatch, maturityFilter } from "../utils/maturity.js";
 import { videoUrlFor, deleteVideoByUrl } from "../config/paths.js";
 import { invalidation } from "../services/recommendation/index.js";
+import {
+  asString,
+  toBool,
+  parseList,
+  parseYear,
+  parseMatch,
+  parseMaturity,
+  parseReleaseDate,
+  queryString,
+} from "../utils/parse.js";
 
 // The fields recommendations depend on. Other edits (video path, trailer...) need no invalidation.
 const recSignature = (movie) =>
@@ -14,79 +25,6 @@ const recSignature = (movie) =>
 | Express 5 sends errors from async handlers to the error middleware by itself,
 | so these controllers just `throw new HttpError(status, message)`.
 */
-
-const MATURITY_LEVELS = ["All", "7+", "13+", "16+", "18+"];
-
-/*
-|--------------------------------------------------------------------------
-| Helpers
-|--------------------------------------------------------------------------
-*/
-
-const asString = (value) => (typeof value === "string" ? value.trim() : "");
-
-const toBool = (value) => value === true || value === "true";
-
-// Accepts ["a","b"], '["a","b"]' (JSON string) or "a, b" (comma string).
-const parseList = (value) => {
-  if (Array.isArray(value)) {
-    return value.map((item) => String(item).trim()).filter(Boolean);
-  }
-  if (typeof value !== "string" || !value.trim()) return [];
-
-  try {
-    const parsed = JSON.parse(value);
-    if (Array.isArray(parsed)) {
-      return parsed.map((item) => String(item).trim()).filter(Boolean);
-    }
-  } catch {
-    // not JSON, fall through to comma split
-  }
-  return value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-};
-
-const parseYear = (value) => {
-  const year = Number(value);
-  const maxYear = new Date().getFullYear() + 5;
-  if (!Number.isInteger(year) || year < 1888 || year > maxYear) {
-    throw new HttpError(400, "Year must be a valid year");
-  }
-  return year;
-};
-
-const parseMatch = (value) => {
-  if (value === undefined || value === null || value === "") return 0;
-  const match = Number(value);
-  if (!Number.isFinite(match) || match < 0 || match > 100) {
-    throw new HttpError(400, "Match must be a number between 0 and 100");
-  }
-  return match;
-};
-
-const parseMaturity = (value) => {
-  if (!MATURITY_LEVELS.includes(value)) {
-    throw new HttpError(
-      400,
-      `Maturity rating must be one of: ${MATURITY_LEVELS.join(", ")}`,
-    );
-  }
-  return value;
-};
-
-const parseReleaseDate = (value) => {
-  if (value === undefined || value === null || value === "") return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    throw new HttpError(400, "Release date is not a valid date");
-  }
-  return date;
-};
-
-// ?genre=a&genre=b makes Express give us an array: only accept plain strings.
-const queryString = (value) => (typeof value === "string" ? value.trim() : "");
 
 /*
 |--------------------------------------------------------------------------
@@ -166,6 +104,10 @@ export const getMovies = async (req, res) => {
 
   const query = { isPublished: true };
 
+  // S44: with ?profileId= (optionalProfile set req.profile) restricted titles are left out of the list.
+  // A UI courtesy: leaving profileId out still lists everything. The real boundary is the stream token.
+  if (req.profile) Object.assign(query, maturityFilter(req.profile));
+
   if (search) query.$text = { $search: search };
   if (genre) query.genres = genre;
 
@@ -210,6 +152,9 @@ export const getMovie = async (req, res) => {
   }).select("-videoUrl");
 
   if (!movie) throw new HttpError(404, "Movie not found");
+  if (req.profile && !canProfileWatch(req.profile, movie.maturityRating)) {
+    throw new HttpError(403, "This title is not available on this profile", "CONTENT_RESTRICTED");
+  }
 
   res.status(200).json({ success: true, movie });
 };

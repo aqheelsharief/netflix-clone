@@ -39,11 +39,15 @@ export const ERROR_CODES = Object.freeze({
   VIDEO_NOT_FOUND: 404,
   VIDEO_UNAVAILABLE: 422,
   UNSUPPORTED_CONTENT_TYPE: 400,
+  // Series (Task 5)
+  CONFLICT: 409,
+  HAS_CHILDREN: 409,
+  PUBLISH_BLOCKED: 409,
 });
 
 // What a progress row / stream token can point at. Only "movie" is playable today;
 // Task 5 (series) adds "episode" here and in services/contentResolver.js.
-export const PLAYABLE_CONTENT_TYPES = Object.freeze(["movie"]);
+export const PLAYABLE_CONTENT_TYPES = Object.freeze(["movie", "episode"]);
 export const CONTENT_TYPES = Object.freeze(["movie", "series", "episode"]);
 
 export const SECURITY_TOKEN_PURPOSES = Object.freeze({
@@ -66,3 +70,12 @@ export const RECENT_FAILURES_WINDOW_MIN = 30;
 
 export const EMAIL_MAX_ATTEMPTS = 5;
 export const EMAIL_STUCK_MIN = 5;
+
+// ---------- Series (Task 5) ----------
+// The one list of maturity levels (movie controller, profile controller and the series models import it).
+export const MATURITY_LEVELS = Object.freeze(["All", "7+", "13+", "16+", "18+"]);
+export const SERIES_STATUSES = Object.freeze(["ongoing", "ended"]);
+// Pagination contract shared by every list endpoint (same numbers the movie list already uses).
+export const PAGE = Object.freeze({ DEFAULT_LIMIT: 20, MAX_LIMIT: 100, EPISODES_DEFAULT_LIMIT: 50 });
+// A resume never lands closer than this to the end of an episode.
+export const RESUME_END_GUARD_SEC = 5;

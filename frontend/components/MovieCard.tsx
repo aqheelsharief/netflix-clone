@@ -91,13 +91,18 @@ const MovieCard = ({ movie, onSelect, rank, progressPct, onRemove, feedback }: M
           )}
         </p>
         <div className="flex items-center gap-2 text-xs">
-          <span className="text-green-500 font-bold" title={movie.reason}>
-            {movie.matchPct ?? movie.match}% Match
-          </span>
+          {(movie.kind !== "series" || (movie.matchPct ?? movie.match) > 0) && (
+            <span className="text-green-500 font-bold" title={movie.reason}>
+              {movie.matchPct ?? movie.match}% Match
+            </span>
+          )}
           <span className="border border-white/40 text-white/70 px-1 text-[10px]">
             {movie.rating}
           </span>
           <span className="text-white/70">{movie.duration}</span>
+          {movie.kind === "series" && (
+            <span className="rounded bg-white/15 px-1 text-[10px] font-semibold uppercase tracking-wide text-white">Series</span>
+          )}
         </div>
         <div className="flex flex-wrap gap-1 mt-1">
           {movie.genres.slice(0, 2).map((g) => (

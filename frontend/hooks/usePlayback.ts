@@ -17,7 +17,7 @@ export type PlaybackState =
 | a failed token request is (403 restricted / 404 not found / 422 no file...).
 | `refresh()` mints a new URL (used on a video error and shortly before the old token expires).
 */
-export function usePlayback(contentId: string, profileId: string | undefined) {
+export function usePlayback(contentId: string, profileId: string | undefined, contentType: "movie" | "episode" = "movie") {
   const [state, setState] = useState<PlaybackState>({ status: "loading" });
   const [resumeFrom, setResumeFrom] = useState<number | null>(null);
   const [attemptNo, setAttemptNo] = useState(0);
@@ -33,7 +33,7 @@ export function usePlayback(contentId: string, profileId: string | undefined) {
   const refresh = useCallback(async () => {
     if (!profileId) return;
     try {
-      const grant = await streamApi.mint({ contentId, profileId });
+      const grant = await streamApi.mint({ contentId, profileId, contentType });
       if (!alive.current) return;
       // startAt 0: the player keeps its own position across a source swap.
       refreshFailures.current = 0;
@@ -52,7 +52,7 @@ export function usePlayback(contentId: string, profileId: string | undefined) {
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
       refreshTimer.current = setTimeout(() => void refresh(), 2000 * refreshFailures.current);
     }
-  }, [contentId, profileId, schedule]);
+  }, [contentId, profileId, contentType, schedule]);
 
   useEffect(() => {
     alive.current = true;
@@ -63,8 +63,8 @@ export function usePlayback(contentId: string, profileId: string | undefined) {
     (async () => {
       try {
         const [grant, progress] = await Promise.all([
-          streamApi.mint({ contentId, profileId }),
-          progressApi.get(profileId, contentId).catch(() => null),
+          streamApi.mint({ contentId, profileId, contentType }),
+          progressApi.get(profileId, contentId, contentType).catch(() => null),
         ]);
         if (cancelled) return;
         const resume =
@@ -84,7 +84,7 @@ export function usePlayback(contentId: string, profileId: string | undefined) {
       alive.current = false;
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
     };
-  }, [contentId, profileId, attemptNo, schedule, refresh]);
+  }, [contentId, profileId, contentType, attemptNo, schedule, refresh]);
 
   const retry = useCallback(() => setAttemptNo((n) => n + 1), []);
 

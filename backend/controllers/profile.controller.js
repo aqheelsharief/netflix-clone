@@ -1,7 +1,7 @@
 import Profile from "../models/Profile.js";
 import { invalidation } from "../services/recommendation/index.js";
 
-const MATURITY_LEVELS = ["All", "7+", "13+", "16+", "18+"];
+import { MATURITY_LEVELS } from "../config/constants.js";
 
 // Returns an error message, or null when everything is fine.
 const validateProfileFields = ({

@@ -3,7 +3,19 @@ import { API_BASE } from "@/lib/api/streamApi";
 import type { ApiMovie } from "@/lib/movieApi";
 import type { PlaybackProgress, ProgressPayload } from "@/lib/types";
 
-export type ContinueItem = { movie: ApiMovie; progress: PlaybackProgress };
+/** Continue Watching is mixed. A movie item keeps the Task 2 shape; a series item is ONE card per series with the episode to resume. */
+export type ContinueMovieItem = { kind?: "movie"; movie: ApiMovie; progress: PlaybackProgress };
+export type ContinueSeriesItem = {
+  kind: "series";
+  id: string;
+  title: string;
+  poster: string;
+  backdrop: string;
+  maturityRating?: string;
+  progress: { positionSec: number; durationSec: number; percent: number };
+  resume: { episodeId: string; seasonNumber: number; episodeNumber: number; episodeTitle: string; thumbnail: string; positionSec: number; isNext: boolean };
+};
+export type ContinueItem = ContinueMovieItem | ContinueSeriesItem;
 
 export const progressApi = {
   get: async (profileId: string, contentId: string, contentType = "movie"): Promise<PlaybackProgress | null> =>

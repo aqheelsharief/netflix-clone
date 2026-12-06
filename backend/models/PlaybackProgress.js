@@ -26,11 +26,23 @@ const playbackProgressSchema = new mongoose.Schema(
     lastPlayedAt: { type: Date, required: true },
     // The client's clock at save time. Used ONLY to decide which of two saves is newer.
     clientUpdatedAt: { type: Date, default: null },
+    // Task 5: set ONLY on episode rows (stamped by the server from the resolved episode, never by the
+    // client). Lets Continue Watching and Series Details find "the latest episode this profile played".
+    series: { type: mongoose.Schema.Types.ObjectId, ref: "Series", default: undefined },
     // Which login session wrote it (Task 4 counts concurrent streams from this heartbeat).
     lastSessionId: { type: mongoose.Schema.Types.ObjectId, ref: "Session", default: null },
   },
   { timestamps: true },
 );
+
+// Episode rows need `series`; every other row must not have one.
+playbackProgressSchema.pre("validate", function () {
+  if (this.contentType === "episode") {
+    if (!this.series) this.invalidate("series", "series is required for episode progress");
+  } else if (this.series) {
+    this.invalidate("series", "series is only allowed on episode progress");
+  }
+});
 
 playbackProgressSchema.index(
   { profile: 1, contentType: 1, contentId: 1 },
@@ -39,5 +51,9 @@ playbackProgressSchema.index(
 playbackProgressSchema.index({ profile: 1, completed: 1, hidden: 1, lastPlayedAt: -1 });
 playbackProgressSchema.index({ user: 1, lastPlayedAt: -1 });
 playbackProgressSchema.index({ lastSessionId: 1, lastPlayedAt: -1 });
+playbackProgressSchema.index(
+  { profile: 1, series: 1, lastPlayedAt: -1 },
+  { partialFilterExpression: { series: { $type: "objectId" } }, name: "progress_profile_series_played" },
+);
 
 export default mongoose.model("PlaybackProgress", playbackProgressSchema);

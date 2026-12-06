@@ -21,3 +21,24 @@ export function formatDateTime(value: string | Date | null | undefined): string 
     minute: "2-digit",
   });
 }
+
+// 2520 -> "42m", 5400 -> "1h 30m", 45 -> "45s". For episode rows.
+export function formatDuration(totalSec: number): string {
+  if (!Number.isFinite(totalSec) || totalSec <= 0) return "";
+  if (totalSec < 60) return `${Math.round(totalSec)}s`;
+  const minutes = Math.round(totalSec / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+// "S2:E4"
+export const episodeLabel = (seasonNumber: number, episodeNumber: number): string => `S${seasonNumber}:E${episodeNumber}`;
+
+// 754 -> "12:34" (the admin form's helper under the seconds input)
+export function formatClock(totalSec: number): string {
+  if (!Number.isFinite(totalSec) || totalSec < 0) return "0:00";
+  const s = Math.floor(totalSec % 60);
+  return `${Math.floor(totalSec / 60)}:${String(s).padStart(2, "0")}`;
+}

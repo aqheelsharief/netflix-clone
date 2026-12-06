@@ -93,3 +93,30 @@ test("unknown or missing rating: never in a restricted profile's list (fails clo
   assert.equal(canProfileWatch(main, "R"), true);
   assert.equal(allowedRatings(main).includes("R"), false);
 });
+
+// ---- Task 5 additions ----
+import { ceilingRank, maturityFilter } from "../utils/maturity.js";
+
+test("ceilingRank: Kids 7 even with level All, non-Kids All = 18, 13+ = 13", () => {
+  assert.equal(ceilingRank({ isKids: true, maturityLevel: "All" }), 7);
+  assert.equal(ceilingRank({ isKids: false, maturityLevel: "All" }), 18);
+  assert.equal(ceilingRank({ isKids: false, maturityLevel: "13+" }), 13);
+});
+
+test("allowedRatings for a 13+ profile: All, 7+, 13+ (not 16+/18+)", () => {
+  assert.deepEqual(allowedRatings({ isKids: false, maturityLevel: "13+" }), ["All", "7+", "13+"]);
+  assert.deepEqual(allowedRatings({ isKids: true, maturityLevel: "18+" }), ["All", "7+"]);
+});
+
+test("maturityFilter returns {} only when unrestricted", () => {
+  assert.deepEqual(maturityFilter({ isKids: false, maturityLevel: "All" }), {});
+  assert.deepEqual(maturityFilter({ isKids: false, maturityLevel: "18+" }), {});
+  assert.deepEqual(maturityFilter({ isKids: false, maturityLevel: "16+" }), { maturityRating: { $in: ["All", "7+", "13+", "16+"] } });
+  assert.deepEqual(maturityFilter({ isKids: true, maturityLevel: "7+" }), { maturityRating: { $in: ["All", "7+"] } });
+});
+
+test("unknown or missing content rating counts as 18", () => {
+  assert.equal(canProfileWatch({ isKids: false, maturityLevel: "16+" }, undefined), false);
+  assert.equal(canProfileWatch({ isKids: false, maturityLevel: "16+" }, "PG-13"), false);
+  assert.equal(canProfileWatch({ isKids: false, maturityLevel: "All" }, "PG-13"), true);
+});

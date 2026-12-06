@@ -49,6 +49,10 @@ export type ApiErrorInfo = {
   code?: string;
   retryAfterSec?: number;
   fields?: Record<string, string>;
+  /** HTTP status, when the server answered at all. */
+  status?: number;
+  /** The raw error body: HAS_CHILDREN carries { seasons, episodes } here. */
+  data?: Record<string, unknown>;
 };
 
 // ---- Task 2: streaming + progress ----
@@ -94,7 +98,9 @@ export type FeedbackAction =
 
 export interface RecItem {
   id: string;
-  contentType: "movie";
+  /** Task 5: the home series row and search hits carry kind "series" (absent = movie). */
+  kind?: "movie" | "series";
+  contentType: "movie" | "series";
   title: string;
   description?: string;
   poster?: string;

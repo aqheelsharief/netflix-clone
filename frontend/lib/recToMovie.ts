@@ -11,7 +11,7 @@ export const recToMovie = (item: RecItem): Movie => ({
   backdrop: item.backdrop ?? "",
   poster: item.poster ?? "",
   year: item.year ?? 0,
-  rating: item.rating ?? "",
+  rating: item.rating ?? item.maturityRating ?? "",
   duration: item.duration ?? "",
   genres: item.genres ?? [],
   cast: item.cast ?? [],
@@ -20,4 +20,5 @@ export const recToMovie = (item: RecItem): Movie => ({
   isTop10: item.isTop10 ?? false,
   matchPct: item.matchPct,
   reason: item.reason,
+  kind: item.kind === "series" ? "series" : undefined,
 });

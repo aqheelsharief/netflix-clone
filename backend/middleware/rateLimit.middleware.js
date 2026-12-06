@@ -82,3 +82,24 @@ export const feedbackLimiter = rateLimit({
   keyGenerator: perUser,
   handler: handler("Too many requests, slow down."),
 });
+
+// ---- Series admin (Task 5). Tune the numbers here. Mount AFTER protect + requireAdmin. ----
+export const ADMIN_WRITE_LIMIT = 120; // admin POST/PATCH/DELETE of series, seasons, publish routes, per IP
+export const ADMIN_WRITE_WINDOW_MIN = 15;
+export const EPISODE_UPLOAD_LIMIT = 20; // episode video uploads per user per hour (disk space: 100 MB each)
+
+export const adminWriteLimiter = rateLimit({
+  ...base,
+  windowMs: ADMIN_WRITE_WINDOW_MIN * 60 * 1000,
+  limit: ADMIN_WRITE_LIMIT,
+  handler: handler("Too many admin changes. Try again in a few minutes."),
+});
+
+// Mount right BEFORE multer, so a refused request never writes a byte.
+export const episodeUploadLimiter = rateLimit({
+  ...base,
+  windowMs: 60 * 60 * 1000,
+  limit: EPISODE_UPLOAD_LIMIT,
+  keyGenerator: perUser,
+  handler: handler("Too many video uploads this hour. Try again later."),
+});

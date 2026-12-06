@@ -10,7 +10,7 @@ import { fetchMovieCandidates } from "./candidates.js";
 */
 export const mongoRepos = {
   getWatchlist: async (profileId) => {
-    const rows = await Watchlist.find({ profile: profileId }).select("movie addedAt").lean();
+    const rows = await Watchlist.find({ profile: profileId, movie: { $ne: null } }).select("movie addedAt") // series rows have no movie (Task 5).lean();
     return rows.map((row) => ({ contentId: String(row.movie), addedAt: row.addedAt }));
   },
   getProgress: async (profileId) => (await getWatchSignals(profileId)).rows,

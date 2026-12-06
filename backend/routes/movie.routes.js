@@ -11,6 +11,7 @@ import {
 import protect, { requireAdmin } from "../middleware/auth.middleware.js";
 import upload, { verifyVideoUpload } from "../middleware/upload.middleware.js";
 import validateObjectId from "../middleware/validateObjectId.js";
+import optionalProfile from "../middleware/optionalProfile.middleware.js";
 
 const router = express.Router();
 
@@ -20,8 +21,10 @@ const router = express.Router();
 |--------------------------------------------------------------------------
 */
 
-router.get("/", getMovies);
-router.get("/:movieId", validateObjectId("movieId"), getMovie);
+// S44: with ?profileId= the caller must be logged in and own that profile (req.profile is then set for the
+// maturity filter, applied in the controller in stage 3). Without it nothing changes.
+router.get("/", optionalProfile, getMovies);
+router.get("/:movieId", validateObjectId("movieId"), optionalProfile, getMovie);
 
 /*
 |--------------------------------------------------------------------------

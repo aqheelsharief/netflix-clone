@@ -5,6 +5,7 @@ import { recommendationApi } from "@/lib/api/recommendationApi";
 import { Movie } from "@/lib/movie";
 import { toggleAction } from "@/lib/recLogic";
 import { recToMovie } from "@/lib/recToMovie";
+import { titleHref } from "@/lib/titles";
 import type { FeedbackAction, FeedbackView } from "@/lib/types";
 import axios from "axios";
 import { useRouter } from "next/navigation";
@@ -60,7 +61,7 @@ const MovieDetailModal = ({
   const matchValue = movie.matchPct ?? movie.match;
   const handlePlay = () => {
     onOpenChange(false);
-    router.push(`/watch/${movie.id}`);
+    router.push(titleHref({ kind: "movie", id: movie.id }));
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

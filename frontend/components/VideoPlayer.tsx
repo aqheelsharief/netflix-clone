@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { PLAYER_CONFIG } from "@/lib/playerConfig";
 import OfflineBanner from "@/components/OfflineBanner";
 import ResumeToast from "@/components/ResumeToast";
+import NextEpisodeOverlay, { type NextEpisodeInfo } from "@/components/series/NextEpisodeOverlay";
 
 export type PlayerTickReason = "interval" | "pause" | "seeked" | "ended" | "hidden" | "exit" | "startover";
 
@@ -43,6 +44,13 @@ type VideoPlayerProps = {
   offline?: boolean;
   /** "Resumed from 12:34" toast text, with a Start over button. */
   resumedFrom?: number | null;
+  /** Second line under the title (episodes: "S1:E3 · Episode title"). */
+  subtitle?: string;
+  /** Episodes only. While the position is inside [startSec, endSec) a "Skip intro" button shows. */
+  introRange?: { startSec: number; endSec: number } | null;
+  /** Episodes only. When the video ends, an overlay offers (and after a countdown starts) the next episode. */
+  nextEpisode?: NextEpisodeInfo | null;
+  onPlayNext?: () => void;
 };
 
 export function formatTime(seconds: number): string {
@@ -69,6 +77,10 @@ export default function VideoPlayer({
   onRetry,
   offline = false,
   resumedFrom = null,
+  subtitle,
+  introRange = null,
+  nextEpisode = null,
+  onPlayNext,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -86,6 +98,7 @@ export default function VideoPlayer({
   const [playbackRate, setPlaybackRate] = useState(1);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [resumeToast, setResumeToast] = useState(resumedFrom);
+  const [ended, setEnded] = useState(false);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Callbacks and values the long-lived listeners read, so the listeners never go stale.
@@ -196,6 +209,7 @@ export default function VideoPlayer({
     let seekTimer: ReturnType<typeof setTimeout> | null = null;
 
     const onPlay = () => {
+      setEnded(false);
       wasPlayingRef.current = true;
       setPlaying(true);
     };
@@ -257,7 +271,10 @@ export default function VideoPlayer({
       if (seekTimer) clearTimeout(seekTimer);
       seekTimer = setTimeout(() => emit("seeked"), PLAYER_CONFIG.seekDebounceMs);
     };
-    const onEnded = () => emit("ended");
+    const onEnded = () => {
+      emit("ended");
+      setEnded(true);
+    };
     const onVolumeChange = () => {
       setVolume(video.volume);
       setMuted(video.muted);
@@ -441,6 +458,7 @@ export default function VideoPlayer({
           </button>
           <div className="text-white">
             <h1 className="text-lg md:text-2xl font-bold">{title}</h1>
+            {subtitle && <p className="text-sm text-white/70">{subtitle}</p>}
           </div>
         </div>
       </div>
@@ -629,7 +647,24 @@ export default function VideoPlayer({
         />
       )}
 
-      {!playing && !loading && !error && (
+      {introRange && !ended && !error && currentTime >= introRange.startSec && currentTime < introRange.endSec && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            seekTo(introRange.endSec);
+          }}
+          className="absolute bottom-28 right-4 md:right-8 z-20 rounded border border-white/60 bg-black/70 px-5 py-2 font-semibold text-white hover:bg-white hover:text-black"
+        >
+          Skip intro
+        </button>
+      )}
+
+      {ended && nextEpisode && onPlayNext && !error && (
+        <NextEpisodeOverlay next={nextEpisode} onPlay={onPlayNext} onCancel={() => setEnded(false)} />
+      )}
+
+      {!playing && !loading && !error && !(ended && nextEpisode) && (
         <button
           onClick={(e) => {
             e.stopPropagation();

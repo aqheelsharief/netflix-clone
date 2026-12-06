@@ -381,6 +381,15 @@ const Navbar = () => {
                       >
                         Upload Movies
                       </button>
+                      <button
+                        onClick={() => {
+                          setShowProfile(false);
+                          router.push("/upload/series");
+                        }}
+                        className="w-full text-left px-4 py-2 text-sm text-white/70 hover:text-white transition-colors"
+                      >
+                        Manage Series
+                      </button>
 
                       <div className="border-t border-white/10 my-2" />
                     </>

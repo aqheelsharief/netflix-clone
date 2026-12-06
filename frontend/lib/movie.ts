@@ -1,5 +1,8 @@
 export type Movie = {
     id: string;
+    /** Task 5: absent means "movie". A series card is drawn by the same components. */
+    kind?: "movie" | "series";
+    seasonCount?: number;
     title: string;
     description: string;
     longDescription: string;

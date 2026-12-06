@@ -1,5 +1,7 @@
 import { z } from "zod";
 import Movie from "../models/Movie.js";
+import Series from "../models/Series.js";
+import Episode from "../models/Episode.js";
 import ViewEvent from "../models/ViewEvent.js";
 import HttpError from "../utils/HttpError.js";
 import { env } from "../config/env.js";
@@ -52,7 +54,15 @@ export const recordView = async (req, res) => {
     session: req.session?._id ?? null,
     at: now,
   });
-  await Movie.updateOne({ _id: contentId }, { $inc: { views: 1 } });
+  if (contentType === "episode") {
+    // one atomic $inc each, no read-modify-write
+    await Promise.all([
+      Episode.updateOne({ _id: contentId }, { $inc: { views: 1 } }),
+      Series.updateOne({ _id: content.seriesId }, { $inc: { views: 1 } }),
+    ]);
+  } else {
+    await Movie.updateOne({ _id: contentId }, { $inc: { views: 1 } });
+  }
 
   res.status(200).json({ success: true, counted: true });
 };

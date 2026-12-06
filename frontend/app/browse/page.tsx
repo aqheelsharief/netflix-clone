@@ -15,7 +15,9 @@ import type { FeedbackAction } from "@/lib/types";
 import { useFeedback } from "@/hooks/useFeedback";
 import { useRecommendationHome } from "@/hooks/useRecommendationHome";
 import { EmptyState } from "@/components/ui/StateViews";
-import { progressApi } from "@/lib/api/progressApi";
+import { progressApi, type ContinueItem } from "@/lib/api/progressApi";
+import { episodeHref, titleHref, titleToMovie } from "@/lib/titles";
+import { episodeLabel } from "@/lib/time";
 import { PLAYER_CONFIG } from "@/lib/playerConfig";
 import { useToast } from "@/components/ui/Toast";
 import { useRouter } from "next/navigation";
@@ -28,6 +30,26 @@ function NavbarWithSuspense() {
     </Suspense>
   );
 }
+
+/** One Continue Watching card. `href` is where a click goes: a movie's player, or the exact episode to resume. */
+type ContinueEntry = { movie: Movie; percent: number | undefined; href: string; contentType: "movie" | "series" };
+
+const toContinueEntry = (item: ContinueItem): ContinueEntry => {
+  if (item.kind === "series") {
+    const label = episodeLabel(item.resume.seasonNumber, item.resume.episodeNumber);
+    const card = titleToMovie({ kind: "series", id: item.id, title: item.title, poster: item.poster, backdrop: item.backdrop, genres: [], maturityRating: item.maturityRating });
+    return {
+      // the card shows the episode ("S1:E3") where a movie shows its length
+      movie: { ...card, duration: label },
+      // "next episode" starts at 0: no bar, no "Resume"
+      percent: item.resume.isNext ? undefined : item.progress.percent,
+      href: episodeHref(item.resume.episodeId),
+      contentType: "series",
+    };
+  }
+  const movie = toMovie(item.movie);
+  return { movie, percent: item.progress.percent, href: titleHref({ kind: "movie", id: movie.id }), contentType: "movie" };
+};
 
 function BrowseContent() {
   const { selectedProfile } = useAuth();
@@ -42,11 +64,11 @@ function BrowseContent() {
   const [moviesError, setMoviesError] = useState("");
 
   // Continue Watching: per profile, kept in sync with the server (other devices included).
-  const [continueItems, setContinueItems] = useState<{ movie: Movie; percent: number }[]>([]);
+  const [continueItems, setContinueItems] = useState<ContinueEntry[]>([]);
   const [continueLoading, setContinueLoading] = useState(true);
   // "Remove" waits PLAYER_CONFIG.undoRemoveMs before telling the server, so Undo needs no endpoint.
-  const [undo, setUndo] = useState<{ movie: Movie; percent: number } | null>(null);
-  const removal = useRef<{ profileId: string; movieId: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const [undo, setUndo] = useState<ContinueEntry | null>(null);
+  const removal = useRef<{ profileId: string; movieId: string; contentType: "movie" | "series"; timer: ReturnType<typeof setTimeout> } | null>(null);
   const lastContinueFetch = useRef(0);
   const profileId: string | undefined = selectedProfile?._id;
 
@@ -71,7 +93,7 @@ function BrowseContent() {
       const items = await progressApi.continueWatching(profileId);
       // The profile may have changed while waiting: ignore a late answer for another profile.
       if (profileId !== selectedProfileIdRef.current) return;
-      setContinueItems(items.map((item) => ({ movie: toMovie(item.movie), percent: item.progress.percent })));
+      setContinueItems(items.map(toContinueEntry));
     } catch {
       /* the row is optional: keep what we have, the rest of the page still works */
     } finally {
@@ -110,7 +132,7 @@ function BrowseContent() {
     removal.current = null;
     setUndo(null);
     try {
-      await progressApi.removeFromContinue(pending.profileId, pending.movieId);
+      await progressApi.removeFromContinue(pending.profileId, pending.movieId, pending.contentType);
     } catch {
       toast.error("Could not remove it. Please try again.");
       void loadContinue(); // the row comes back, matching the server
@@ -126,6 +148,7 @@ function BrowseContent() {
     removal.current = {
       profileId,
       movieId: movie.id,
+      contentType: item?.contentType ?? "movie",
       timer: setTimeout(() => void commitRemoval(), PLAYER_CONFIG.undoRemoveMs),
     };
   };
@@ -143,11 +166,16 @@ function BrowseContent() {
   useEffect(() => () => void commitRemoval(), [commitRemoval]);
 
   const progressById = useMemo(
-    () => Object.fromEntries(continueItems.map((item) => [item.movie.id, item.percent])),
+    () => Object.fromEntries(continueItems.filter((item) => item.percent !== undefined).map((item) => [item.movie.id, item.percent as number])),
     [continueItems],
   );
 
   const handleSelectMovie = (movie: Movie) => {
+    // a series has its own page; only movies open the detail modal
+    if (movie.kind === "series") {
+      router.push(titleHref({ kind: "series", id: movie.id }));
+      return;
+    }
     setSelectedMovie(movie);
     setModalOpen(true);
   };
@@ -254,7 +282,7 @@ function BrowseContent() {
                   title={`Continue Watching for ${selectedProfile?.name ?? "You"}`}
                   movies={continueItems.map((item) => item.movie)}
                   progressById={progressById}
-                  onSelectMovie={(movie) => router.push(`/watch/${movie.id}`)}
+                  onSelectMovie={(movie) => router.push(continueItems.find((item) => item.movie.id === movie.id)?.href ?? titleHref({ kind: "movie", id: movie.id }))}
                   onRemove={removeFromContinue}
                 />
               )}

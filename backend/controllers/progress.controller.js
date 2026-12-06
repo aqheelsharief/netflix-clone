@@ -6,12 +6,15 @@ import { canProfileWatch } from "../utils/maturity.js";
 import {
   getProgress,
   hideFromContinueWatching,
-  listContinueWatching,
+  hideSeries,
   mongoProgressStore,
   publicProgress,
   saveProgress,
 } from "../services/progressService.js";
 import { invalidation } from "../services/recommendation/index.js";
+import { buildContinueWatching } from "../services/continueWatchingService.js";
+import { defaultModels } from "../services/seriesCleanupService.js";
+import Movie from "../models/Movie.js";
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
@@ -52,6 +55,8 @@ export const putProgress = async (req, res) => {
     durationSec,
     clientTs,
     sessionId: req.session?._id ?? null,
+    // Episodes: the SERIES id is resolved on the server from the episode, never taken from the client.
+    ...(contentType === "episode" ? { series: content.seriesId } : {}),
   }, { onSignalChanged: () => invalidation.onProgressSignalChanged(profile._id) });
 
   res.status(200).json({
@@ -85,7 +90,7 @@ export const getOneProgress = async (req, res) => {
 */
 export const getContinueWatching = async (req, res) => {
   const profile = await requireOwnedProfile(req.query.profileId, req.user._id);
-  const items = await listContinueWatching(profile);
+  const items = await buildContinueWatching({ ...defaultModels, Movie }, profile);
 
   res.status(200).json({ success: true, items });
 };
@@ -98,10 +103,15 @@ export const getContinueWatching = async (req, res) => {
 */
 export const removeFromContinueWatching = async (req, res) => {
   const contentType = typeof req.query.contentType === "string" ? req.query.contentType : "movie";
-  assertPlayableType(contentType);
-
   const profile = await requireOwnedProfile(req.query.profileId, req.user._id);
-  await hideFromContinueWatching(profile._id, contentType, req.params.contentId);
+
+  if (contentType === "series") {
+    // hides every episode row of that series for THIS profile; watching again brings it back (Task 2's rule)
+    await hideSeries(defaultModels, profile._id, req.params.contentId);
+  } else {
+    assertPlayableType(contentType);
+    await hideFromContinueWatching(profile._id, contentType, req.params.contentId);
+  }
 
   res.status(200).json({ success: true });
 };
