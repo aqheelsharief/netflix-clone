@@ -16,6 +16,13 @@ import viewsRoutes from "../routes/views.routes.js";
 import seriesRoutes from "../routes/series.routes.js";
 import seasonRoutes from "../routes/season.routes.js";
 import episodeRoutes from "../routes/episode.routes.js";
+import catalogChanged from "../middleware/catalogChanged.middleware.js";
+import billingRoutes from "../routes/billingRoutes.js";
+import createSimulateRouter from "../routes/billingSimulateRoutes.js";
+import { simulateAllowed } from "../middleware/devOnly.js";
+import { WEBHOOK_PATH, createWebhookMiddleware } from "../routes/billingWebhookRoute.js";
+import { lazyHandleWebhook } from "../services/billing/container.js";
+import { billingLimiters } from "../middleware/billingLimiters.js";
 import { env } from "../config/env.js";
 import { notFound, errorHandler } from "../middleware/error.middleware.js";
 
@@ -23,9 +30,19 @@ const app = express();
 
 app.disable("x-powered-by");
 
+// Never let a browser guess a different content type from the bytes.
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  next();
+});
+
 // req.ip must be the real client IP (sessions, lockout, geo all depend on it).
 // Default: off locally, 1 hop in production (Render/Heroku style). Override with TRUST_PROXY.
 app.set("trust proxy", env.TRUST_PROXY);
+
+// Razorpay webhook: needs the RAW bytes (signature), so it is mounted before cors() and express.json().
+// Do not move this below the body parsers (tests/billing-http-public.test.js fails if you do).
+app.post(WEBHOOK_PATH, ...createWebhookMiddleware({ handleWebhook: lazyHandleWebhook, limiter: billingLimiters.webhookFailures }));
 
 // CLIENT_URL can hold several origins separated by commas.
 // If it is not set (local dev), any origin is allowed.
@@ -58,9 +75,12 @@ app.use("/api/stream", streamRoutes);
 app.use("/api/progress", progressRoutes);
 app.use("/api/continue-watching", continueWatchingRoutes);
 app.use("/api/views", viewsRoutes);
-app.use("/api/series", seriesRoutes);
-app.use("/api/seasons", seasonRoutes);
-app.use("/api/episodes", episodeRoutes);
+app.use("/api/series", catalogChanged, seriesRoutes);
+app.use("/api/seasons", catalogChanged, seasonRoutes);
+app.use("/api/episodes", catalogChanged, episodeRoutes);
+// Dev-only fake-gateway controls: not even mounted in production or in razorpay mode (devOnly is the second lock).
+if (simulateAllowed()) app.use("/api/billing/simulate", createSimulateRouter());
+app.use("/api/billing", billingRoutes);
 
 // NOTE: there is deliberately NO public /uploads route any more. Videos are only reachable through
 // /api/stream/:id with a signed, short-lived token (see controllers/stream.controller.js).

@@ -15,7 +15,7 @@ import {
 } from "@/lib/recLogic";
 import type { FeedbackAction, FeedbackView, RecItem } from "@/lib/types";
 
-type Target = { id: string };
+type Target = { id: string; kind?: "movie" | "series" }; // no kind = movie
 type Options = {
   /** The page removes the title from its recommendation rows. */
   onHide?: (id: string) => void;
@@ -134,7 +134,7 @@ export function useFeedback(profileId: string | undefined, options: Options = {}
       else if (action.startsWith("clear_") && !hides(optimistic)) optionsRef.current.onRestore?.(target);
 
       try {
-        const server = await feedbackApi.send(forProfile, id, action);
+        const server = await feedbackApi.send(forProfile, id, action, target.kind ?? "movie");
         if (profileRef.current !== forProfile) return;
         setFlags(id, toFlags(server), forProfile);
         if (action === "not_interested") {

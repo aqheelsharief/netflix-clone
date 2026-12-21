@@ -15,7 +15,16 @@
     "migrate:task5": "node scripts/migrate-task5.js",
     "seed:series": "node scripts/seed-series.js",
     "sweep:videos": "node scripts/sweep-orphan-videos.js",
-    "smoke:task5": "node scripts/task5-smoke.mjs"
+    "smoke:task5": "node scripts/task5-smoke.mjs",
+    "seed:plans": "node scripts/seedPlans.js",
+    "check:billing-indexes": "node scripts/checkBillingIndexes.js",
+    "billing:grant": "node scripts/grantPlan.js",
+    "billing:sign": "node scripts/signWebhook.js",
+    "billing:rewind": "node scripts/rewindSubscription.js",
+    "billing:reconcile": "node scripts/reconcile.js",
+    "billing:seed-demo": "node scripts/seedBillingDemo.js",
+    "billing:renditions": "node scripts/makeRenditions.js",
+    "billing:seed-plans": "node scripts/seedPlans.js"
   },
   "keywords": [],
   "author": "",
@@ -23,7 +32,6 @@
   "type": "module",
   "dependencies": {
     "bcrypt": "^6.0.0",
-    "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.4",
     "express": "^5.2.1",

@@ -139,8 +139,10 @@ test("every template renders subject + html + plain text", () => {
     revokeUrl: "http://localhost:3000/security/revoke?token=abc", resetUrl: "http://localhost:3000/reset-password?token=xyz",
     attempts: 5, lockMinutes: 15,
   };
-  assert.deepEqual([...templateNames].sort(), ["failedAttempts", "newLogin", "passwordChanged", "passwordReset", "securityLinkUsed", "welcome"]);
-  for (const name of templateNames) {
+  // Task 4 added the billing_* templates; they need their own data and are covered by billing-emails.test.js.
+  const accountNames = templateNames.filter((n) => !n.startsWith("billing_"));
+  assert.deepEqual([...accountNames].sort(), ["failedAttempts", "newLogin", "passwordChanged", "passwordReset", "securityLinkUsed", "welcome"]);
+  for (const name of accountNames) {
     const out = renderTemplate(name, data);
     assert.ok(out.subject && out.html.includes("<html") && out.text.length > 20, name);
     assert.ok(!out.text.includes("<"), `${name}: plain text must not contain HTML`);
@@ -149,7 +151,7 @@ test("every template renders subject + html + plain text", () => {
 
 test("user-controlled values are escaped (<script> in name, device, location)", () => {
   const evil = "<script>alert(1)</script>";
-  for (const name of templateNames) {
+  for (const name of templateNames.filter((n) => !n.startsWith("billing_"))) {
     const { html } = renderTemplate(name, {
       name: evil, deviceLabel: evil, location: evil, ipMasked: evil, reasons: [evil],
       at: "2026-11-20T10:00:00Z", revokeUrl: "javascript:alert(1)", resetUrl: "http://localhost:3000/x",

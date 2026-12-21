@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { QUALITY_LADDER } from "../config/constants.js";
 
 const movieSchema = new mongoose.Schema(
   {
@@ -79,6 +80,23 @@ const movieSchema = new mongoose.Schema(
     videoUrl: {
       type: String,
       required: true,
+    },
+
+    // Pre-made files at different qualities (Task 4). Optional: content without it plays its single videoUrl
+    // and its plan quality cap cannot be enforced. `filename` is a bare file name inside the videos folder.
+    renditions: {
+      type: [
+        {
+          _id: false,
+          quality: { type: Number, required: true, enum: QUALITY_LADDER },
+          filename: { type: String, required: true, match: [/^[A-Za-z0-9][A-Za-z0-9._-]*\.(mp4|webm|mov|mkv|mpeg)$/i, "filename must be a plain video file name"] },
+        },
+      ],
+      default: undefined,
+      validate: {
+        validator: (list) => !list || new Set(list.map((r) => r.quality)).size === list.length,
+        message: "renditions must have one file per quality",
+      },
     },
 
     trailerUrl: {

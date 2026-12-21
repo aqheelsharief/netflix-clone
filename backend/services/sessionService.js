@@ -9,6 +9,7 @@ import {
   SESSION_PURGE_AFTER_DAYS,
 } from "../config/constants.js";
 import { describeClient, parseUserAgent } from "../utils/clientInfo.js";
+import { streamLeases } from "./entitlementService.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -33,22 +34,35 @@ export const createSession = async (user, req, now = new Date(), client = descri
   });
 };
 
+const releaseLeases = async (userId, sids) => {
+  try {
+    await streamLeases.releaseSessions(userId, sids);
+  } catch (error) {
+    console.warn(`[session] could not release stream leases: ${error.message}`);
+  }
+};
+
 // Accepts a Mongo _id (24 hex) or a sid (32 hex). Idempotent: revoking twice is a no-op.
 export const revokeSession = async (idOrSid, reason, now = new Date()) => {
   const filter = mongoose.isValidObjectId(idOrSid) && String(idOrSid).length === 24
     ? { _id: idOrSid }
     : { sid: String(idOrSid) };
+  const target = await Session.findOne({ ...filter, revokedAt: null }).select("sid user").lean();
   const result = await Session.updateOne(
     { ...filter, revokedAt: null },
     { $set: { revokedAt: now, revokeReason: reason } },
   );
+  // A signed-out device must stop streaming and free its slot (billing, stage 7). Never fails the sign-out.
+  if (target) await releaseLeases(target.user, [target.sid]);
   return result.modifiedCount > 0;
 };
 
 export const revokeAllForUser = async (userId, { exceptSessionId = null, reason, now = new Date() } = {}) => {
   const filter = { user: userId, revokedAt: null };
   if (exceptSessionId) filter._id = { $ne: exceptSessionId };
+  const affected = await Session.find(filter).select("sid").lean();
   const result = await Session.updateMany(filter, { $set: { revokedAt: now, revokeReason: reason } });
+  await releaseLeases(userId, affected.map((s) => s.sid));
   return result.modifiedCount;
 };
 

@@ -1,7 +1,8 @@
 import axios from "axios";
+import { API_BASE } from "@/lib/apiBase";
 
 const axiosInstance = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api",
+  baseURL: API_BASE,
 });
 
 // Everything the app keeps about a login. One list, so logout / expiry never leave leftovers.

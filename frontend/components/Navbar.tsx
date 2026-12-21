@@ -1,6 +1,8 @@
 "use client";
 
 import { useAuth } from "@/context/Authcontext";
+import { useBilling } from "@/hooks/useBilling";
+import { isPaymentOverdue } from "@/lib/billing/dashboardState";
 import { cn } from "@/lib/utils";
 import { Bell, ChevronDown, Gift, Search, X } from "lucide-react";
 import Link from "next/link";
@@ -31,6 +33,8 @@ const Navbar = () => {
   } = useAuth();
 
   const [scrolled, setScrolled] = useState(false);
+  const { me: billingMe } = useBilling();
+  const paymentOverdue = isPaymentOverdue(billingMe);
 
   const [showProfile, setShowProfile] = useState(false);
 
@@ -414,6 +418,26 @@ const Navbar = () => {
                   >
                     Account
                   </button>
+
+                  {/* Plans (public) and Billing (logged in). The dot appears only while a payment is overdue. */}
+
+                  <Link
+                    href="/pricing"
+                    onClick={() => setShowProfile(false)}
+                    className="block px-4 py-2 text-sm text-white/70 hover:text-white transition-colors"
+                  >
+                    Plans
+                  </Link>
+                  <Link
+                    href="/account/billing"
+                    onClick={() => setShowProfile(false)}
+                    className="flex items-center px-4 py-2 text-sm text-white/70 hover:text-white transition-colors"
+                  >
+                    Billing
+                    {paymentOverdue && (
+                      <span role="img" aria-label="Payment overdue" className="ml-2 inline-block h-2 w-2 rounded-full bg-amber-400" />
+                    )}
+                  </Link>
 
                   {/* Devices & sessions */}
 

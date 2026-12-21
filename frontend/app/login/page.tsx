@@ -1,11 +1,15 @@
 "use client";
 
 import { useAuth } from "@/context/Authcontext";
+import { safeNextPath } from "@/lib/billing/redirect";
 import { AlertCircle, Check, Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 type Mode = "login" | "signup-email" | "signup-password";
+
+// ?next=/pricing sends the user back there after login (only paths inside this site are accepted).
+const afterAuthPath = () => safeNextPath(new URLSearchParams(window.location.search).get("next")) ?? "/profiles";
 const page = () => {
   const { login, signup } = useAuth();
   const [mode, setMode] = useState<Mode>("login");
@@ -92,7 +96,7 @@ const page = () => {
     try {
       const result = await login(email, password);
       if (result.success) {
-        router.push("/profiles");
+        router.push(afterAuthPath());
       }
       // router.push("/profiles");
     } catch (err: any) {
@@ -125,8 +129,8 @@ const page = () => {
       setError("Please enter your name.");
       return;
     }
-    if (!password || password.length < 6) {
-      setError("Password must be at least 6 characters long.");
+    if (!password || password.length < 8) {
+      setError("Password must be at least 8 characters long.");
       return;
     }
     // setTimeout(() => {
@@ -136,7 +140,7 @@ const page = () => {
     try {
       const result = await signup(name, email, password);
       if (result.success) {
-        router.push("/profiles");
+        router.push(afterAuthPath());
       }
     } catch (err: any) {
       setError(err.message || "An error occurred during signup.");

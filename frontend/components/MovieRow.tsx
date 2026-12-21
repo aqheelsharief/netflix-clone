@@ -138,10 +138,7 @@ const MovieRow = ({
               rank={isTop10 ? index + 1 : undefined}
               progressPct={progressById?.[movie.id]}
               onRemove={onRemove}
-              // feedback (More like this / Not interested) is movie-only: the backend has no series feedback
-              feedback={
-                feedbackFor && onFeedback && movie.kind !== "series" ? { view: feedbackFor(movie.id), onAction: onFeedback } : undefined
-              }
+              feedback={feedbackFor && onFeedback ? { view: feedbackFor(movie.id), onAction: onFeedback } : undefined}
             />
           ))}
           {hasMore && onLoadMore && (

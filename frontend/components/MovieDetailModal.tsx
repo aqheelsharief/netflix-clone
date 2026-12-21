@@ -5,6 +5,7 @@ import { recommendationApi } from "@/lib/api/recommendationApi";
 import { Movie } from "@/lib/movie";
 import { toggleAction } from "@/lib/recLogic";
 import { recToMovie } from "@/lib/recToMovie";
+import { usePlayGate } from "@/hooks/usePlayGate";
 import { titleHref } from "@/lib/titles";
 import type { FeedbackAction, FeedbackView } from "@/lib/types";
 import axios from "axios";
@@ -12,7 +13,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Dialog, DialogClose, DialogContent } from "./ui/dialog";
 import { Skeleton } from "./ui/StateViews";
-import { Play, Plus, ThumbsDown, ThumbsUp, Volume2, X } from "lucide-react";
+import { Play, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import WatchlistButton from "./series/WatchlistButton";
+import { watchlistApi } from "@/lib/api/watchlistApi";
 
 type MovieDetailModalProps = {
   movie: Movie | null;
@@ -34,6 +37,7 @@ const MovieDetailModal = ({
   onSelectMovie,
 }: MovieDetailModalProps) => {
   const router = useRouter();
+  const gate = usePlayGate(); // before the early return below
   const { selectedProfile } = useAuth();
   const profileId: string | undefined = selectedProfile?._id;
   const movieId = movie?.id;
@@ -53,7 +57,20 @@ const MovieDetailModal = ({
     return () => controller.abort();
   }, [open, movieId, profileId]);
 
+  // Whether this title is already in My List. A failure just leaves the button as "My List".
+  const [listedId, setListedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || !movieId || !profileId) return;
+    const controller = new AbortController();
+    watchlistApi
+      .list(profileId, "movie", controller.signal)
+      .then((items) => setListedId(items.some((item) => item.id === movieId) ? movieId : null))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [open, movieId, profileId]);
+
   if (!movie) return null;
+  const inList = listedId === movie.id;
   const view = feedback?.viewFor(movie.id);
   const rate = (option: "more_like_this" | "not_interested" | "already_watched") => {
     if (feedback && view) feedback.apply(movie, toggleAction(view, option));
@@ -61,7 +78,7 @@ const MovieDetailModal = ({
   const matchValue = movie.matchPct ?? movie.match;
   const handlePlay = () => {
     onOpenChange(false);
-    router.push(titleHref({ kind: "movie", id: movie.id }));
+    router.push(gate.href(titleHref({ kind: "movie", id: movie.id })));
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -106,17 +123,13 @@ const MovieDetailModal = ({
               <div className="flex items-center gap-3">
                 <button
                   onClick={handlePlay}
-                  className="flex items-center gap-2 bg-white text-black px-6 py-2 rounded-md font-bold hover:bg-white/80 transition-colors"
+                  disabled={gate.disabled}
+                  className="flex items-center gap-2 bg-white text-black px-6 py-2 rounded-md font-bold hover:bg-white/80 transition-colors disabled:opacity-60"
                 >
                   <Play className="w-5 h-5 fill-black" />
-                  Play
+                  {gate.label("Play")}
                 </button>
-                <button
-                  className="w-10 h-10 border-2 border-white/60 rounded-full flex items-center justify-center text-white hover:border-white hover:bg-white/10 transition-colors"
-                  aria-label="Add to list"
-                >
-                  <Plus className="w-5 h-5" />
-                </button>
+                {profileId && <WatchlistButton key={movie.id} profileId={profileId} id={movie.id} kind="movie" initial={inList} />}
                 <button
                   className={`w-10 h-10 border-2 rounded-full flex items-center justify-center text-white hover:border-white hover:bg-white/10 transition-colors ${view?.sentiment === "more_like_this" ? "border-white bg-white/20" : "border-white/60"}`}
                   aria-label="More like this"
@@ -135,12 +148,6 @@ const MovieDetailModal = ({
                 >
                   <ThumbsDown className="w-4 h-4" />
                 </button>
-                <button
-                  className="w-10 h-10 border-2 border-white/60 rounded-full flex items-center justify-center text-white hover:border-white hover:bg-white/10 transition-colors ml-auto"
-                  aria-label="Mute"
-                >
-                  <Volume2 className="w-5 h-5" />
-                </button>
               </div>
             </div>
           </div>
@@ -158,9 +165,6 @@ const MovieDetailModal = ({
                   {movie.rating}
                 </span>
                 <span className="text-white/70 text-sm">{movie.duration}</span>
-                <span className="border border-white/40 text-white/70 px-2 text-xs uppercase tracking-wider">
-                  HD
-                </span>
                 {movie.isNew && (
                   <span className="text-red-500 font-bold text-xs uppercase tracking-wider">
                     New
@@ -204,12 +208,6 @@ const MovieDetailModal = ({
               <div>
                 <span className="text-white/50">Genres: </span>
                 <span className="text-white/90">{movie.genres.join(", ")}</span>
-              </div>
-              <div>
-                <span className="text-white/50">This is: </span>
-                <span className="text-white/90">
-                  Suspenseful, Gritty, Intense
-                </span>
               </div>
             </div>
           </div>

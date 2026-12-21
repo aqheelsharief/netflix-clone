@@ -62,6 +62,10 @@ export type StreamGrant = {
   url: string;
   expiresAt: string;
   ttlSec: number;
+  /** Task 4: the quality granted (null for admin previews), the renditions this title has, and the plan's screen limit. */
+  quality?: number | null;
+  availableQualities?: number[];
+  maxStreams?: number | null;
 };
 
 export type PlaybackProgress = {
@@ -150,7 +154,7 @@ export interface SimilarResponse {
 
 export interface FeedbackState {
   contentId: string;
-  contentType: "movie";
+  contentType: "movie" | "series";
   sentiment: Sentiment;
   watched: boolean;
 }

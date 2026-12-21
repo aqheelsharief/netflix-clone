@@ -11,6 +11,9 @@ const handler = (message) => (req, res) => {
   res.status(429).json({ success: false, message, code: "RATE_LIMITED", retryAfterSec });
 };
 
+// Exported so other limiter files (billing) answer with the same 429 body.
+export const rateLimitHandler = handler;
+
 const base = {
   standardHeaders: "draft-7",
   legacyHeaders: false,

@@ -2,7 +2,10 @@
 
 import { Movie } from "@/lib/movie";
 import type { FeedbackAction, FeedbackView } from "@/lib/types";
-import { ChevronDown, Play, Plus, ThumbsUp, X } from "lucide-react";
+import { ChevronDown, Play, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { usePlayGate } from "@/hooks/usePlayGate";
+import { titleHref } from "@/lib/titles";
 import FeedbackMenu from "./FeedbackMenu";
 
 type MovieCardProps = {
@@ -17,6 +20,15 @@ type MovieCardProps = {
   feedback?: { view: FeedbackView; onAction: (movie: Movie, action: FeedbackAction) => void };
 };
 const MovieCard = ({ movie, onSelect, rank, progressPct, onRemove, feedback }: MovieCardProps) => {
+  const router = useRouter();
+  const gate = usePlayGate();
+  const play = () => {
+    // Continue Watching cards already open the exact resume point.
+    if (onRemove) return onSelect(movie);
+    const kind = movie.kind ?? "movie";
+    const href = titleHref({ kind, id: movie.id });
+    router.push(kind === "movie" ? gate.href(href) : href);
+  };
   if (rank) {
     return (
       <div
@@ -61,18 +73,19 @@ const MovieCard = ({ movie, onSelect, rank, progressPct, onRemove, feedback }: M
 
       <div className="absolute bottom-0 left-0 right-0 p-3 opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 transition-opacity duration-300">
         <div className="flex items-center gap-2 mb-2">
-          <button className="w-8 h-8 bg-white rounded-full flex items-center justify-center hover:bg-white/80 transition-colors">
+          <button
+            type="button"
+            aria-label={`Play ${movie.title}`}
+            className="w-8 h-8 bg-white rounded-full flex items-center justify-center hover:bg-white/80 transition-colors"
+            onClick={(e) => {
+              e.stopPropagation();
+              play();
+            }}
+          >
             <Play className="w-4 h-4 fill-black text-black" />
           </button>
-          <button className="w-8 h-8 border-2 border-white/60 rounded-full flex items-center justify-center text-white hover:border-white transition-colors">
-            <Plus className="w-4 h-4" />
-          </button>
-          {feedback ? (
+          {feedback && (
             <FeedbackMenu title={movie.title} view={feedback.view} onAction={(action) => feedback.onAction(movie, action)} />
-          ) : (
-            <button className="w-8 h-8 border-2 border-white/60 rounded-full flex items-center justify-center text-white hover:border-white transition-colors">
-              <ThumbsUp className="w-3.5 h-3.5" />
-            </button>
           )}
           <button
             className="w-8 h-8 border-2 border-white/60 rounded-full flex items-center justify-center text-white hover:border-white transition-colors ml-auto"

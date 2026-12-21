@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback, type ReactNode } from "react";
 import {
   Play,
   Pause,
@@ -51,6 +51,14 @@ type VideoPlayerProps = {
   /** Episodes only. When the video ends, an overlay offers (and after a countdown starts) the next episode. */
   nextEpisode?: NextEpisodeInfo | null;
   onPlayNext?: () => void;
+  /** Task 4. True pauses the video (a billing screen is up); going back to false resumes if it was playing. */
+  paused?: boolean;
+  /** Task 4. Tells the lease whether the video is playing (it keeps the stream slot while paused for up to 5 minutes). */
+  onPlayingChange?: (playing: boolean) => void;
+  /** Task 4. Extra control in the bottom bar (the quality menu). */
+  controlsExtra?: ReactNode;
+  /** Task 4. A full-cover screen above the player (blocked, switching quality). */
+  overlay?: ReactNode;
 };
 
 export function formatTime(seconds: number): string {
@@ -81,6 +89,10 @@ export default function VideoPlayer({
   introRange = null,
   nextEpisode = null,
   onPlayNext,
+  paused = false,
+  onPlayingChange,
+  controlsExtra,
+  overlay,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -108,6 +120,9 @@ export default function VideoPlayer({
   onTickRef.current = onTick;
   onStartRef.current = onPlaybackStart;
   onErrorRef.current = onStreamError;
+
+  const onPlayingChangeRef = useRef(onPlayingChange);
+  onPlayingChangeRef.current = onPlayingChange;
 
   const lastTimeRef = useRef(0); // where we were, survives a src swap
   const wasPlayingRef = useRef(true);
@@ -317,6 +332,25 @@ export default function VideoPlayer({
       video.removeEventListener("error", onVideoError);
     };
   }, [emit, safePlay]);
+
+  // Task 4: report play/pause to the stream lease.
+  useEffect(() => {
+    onPlayingChangeRef.current?.(playing);
+  }, [playing]);
+
+  // Task 4: a billing screen pauses the video; closing it resumes only if the user had been watching.
+  const pausedByPropRef = useRef(false);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (paused) {
+      pausedByPropRef.current = !video.paused;
+      video.pause();
+    } else if (pausedByPropRef.current) {
+      pausedByPropRef.current = false;
+      safePlay();
+    }
+  }, [paused, safePlay]);
 
   // Autosave while playing.
   useEffect(() => {
@@ -556,6 +590,7 @@ export default function VideoPlayer({
           </div>
 
           <div className="ml-auto flex items-center gap-1 md:gap-2">
+            {controlsExtra}
             <div className="relative">
               <button
                 onClick={() => {
@@ -610,6 +645,8 @@ export default function VideoPlayer({
           </div>
         </div>
       </div>
+
+      {overlay}
 
       {error && (
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-black/90 px-6 text-center">

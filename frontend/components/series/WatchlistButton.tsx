@@ -6,12 +6,14 @@ import { watchlistApi } from "@/lib/api/watchlistApi";
 import { Check, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
-/* Optimistic My List toggle for a series. A 409 on add means "already there" = success. Rolls back on any other error. */
-export default function WatchlistButton({ profileId, seriesId, initial }: { profileId: string; seriesId: string; initial: boolean }) {
+/* Optimistic My List toggle for a movie or a series. A 409 on add means "already there" = success. Rolls back on any other error. */
+type Props = { profileId: string; id: string; kind: "movie" | "series"; initial: boolean };
+
+export default function WatchlistButton({ profileId, id, kind, initial }: Props) {
   const toast = useToast();
   const [inList, setInList] = useState(initial);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setInList(initial), [initial, seriesId]);
+  useEffect(() => setInList(initial), [initial, id]);
 
   const toggle = async () => {
     if (busy) return;
@@ -19,8 +21,8 @@ export default function WatchlistButton({ profileId, seriesId, initial }: { prof
     setBusy(true);
     setInList(next);
     try {
-      if (next) await watchlistApi.add(profileId, seriesId, "series");
-      else await watchlistApi.remove(profileId, seriesId, "series");
+      if (next) await watchlistApi.add(profileId, id, kind);
+      else await watchlistApi.remove(profileId, id, kind);
       toast.success(next ? "Added to My List" : "Removed from My List");
     } catch (e) {
       const err = getApiError(e);

@@ -29,7 +29,10 @@ export const createRecommendationController = ({ service = defaultService, serie
       logger.warn?.(`[rec] series row failed: ${error.message}`);
       return null;
     });
-    res.json(row ? { ...result, rows: [...(result.rows ?? []), row] } : result);
+    // No duplicates: drop series the engine already placed in a row above.
+    const shown = new Set((result.rows ?? []).flatMap((r) => r.items.map((item) => item.id)));
+    const items = row?.items.filter((item) => !shown.has(item.id)) ?? [];
+    res.json(items.length ? { ...result, rows: [...(result.rows ?? []), { ...row, items }] } : result);
   };
 
   // No snapshotId = "page 1 of the live snapshot".

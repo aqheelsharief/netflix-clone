@@ -17,7 +17,7 @@ export const mongoFeedbackStore = {
     ),
   delete: (key) => Feedback.deleteOne(key),
   list: ({ profile, contentType, limit }) =>
-    Feedback.find({ profile, contentType }).sort({ updatedAt: -1 }).limit(limit).lean(),
+    Feedback.find(contentType ? { profile, contentType } : { profile }).sort({ updatedAt: -1 }).limit(limit).lean(),
 };
 
 const isDuplicateKey = (error) => error?.code === 11000;
@@ -126,6 +126,7 @@ export const listFeedback = async (store, { profile, contentType = "movie", limi
   const rows = await store.list({ profile, contentType, limit });
   return rows.map((row) => ({
     contentId: String(row.contentId),
+    contentType: row.contentType ?? "movie",
     sentiment: row.sentiment ?? null,
     watched: Boolean(row.watched),
     sentimentAt: row.sentimentAt ?? null,

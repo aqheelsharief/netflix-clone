@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { QUALITY_LADDER } from "../config/constants.js";
 
 const isHttpUrl = (value) => {
   try {
@@ -47,6 +48,23 @@ const episodeSchema = new mongoose.Schema(
       required: [true, "Video is required"],
       validate: { validator: (v) => EPISODE_VIDEO_URL.test(v), message: "videoUrl is not an uploaded video path" },
     },
+    // Pre-made files at different qualities (Task 4). Optional: content without it plays its single videoUrl
+    // and its plan quality cap cannot be enforced. `filename` is a bare file name inside the videos folder.
+    renditions: {
+      type: [
+        {
+          _id: false,
+          quality: { type: Number, required: true, enum: QUALITY_LADDER },
+          filename: { type: String, required: true, match: [/^[A-Za-z0-9][A-Za-z0-9._-]*\.(mp4|webm|mov|mkv|mpeg)$/i, "filename must be a plain video file name"] },
+        },
+      ],
+      default: undefined,
+      validate: {
+        validator: (list) => !list || new Set(list.map((r) => r.quality)).size === list.length,
+        message: "renditions must have one file per quality",
+      },
+    },
+
     // A future date hides the episode from viewers (S8).
     releaseDate: { type: Date, default: null },
 
@@ -56,7 +74,6 @@ const episodeSchema = new mongoose.Schema(
 
     isPublished: { type: Boolean, default: false },
     views: { type: Number, min: 0, default: 0 },
-    // Task 4 may add `renditions` here later; nothing is added now (S4).
   },
   { timestamps: true, collection: "episodes" },
 );

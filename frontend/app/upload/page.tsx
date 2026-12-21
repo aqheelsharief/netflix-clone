@@ -18,7 +18,6 @@ import {
 import axiosInstance from "@/lib/axios";
 
 import { allMovies, type Movie } from "@/lib/movie";
-import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/Authcontext";
 import { streamApi } from "@/lib/api/streamApi";
 import { getApiError } from "@/lib/api/apiError";
@@ -375,12 +374,6 @@ const UploadPage = () => {
     setError("");
     setSuccess("");
 
-    if (!selectedStaticMovie) {
-      setError("Please select a movie from the static movie list.");
-
-      return;
-    }
-
     if (!videoFile) {
       setError("Please select the movie video.");
 
@@ -649,7 +642,7 @@ const UploadPage = () => {
                 <h2 className="text-2xl font-bold">Add Movie</h2>
 
                 <p className="text-sm text-white/40 mt-1">
-                  Select a movie from your static catalog and upload its video.
+                  Fill in the details and upload the video. A sample title can prefill the form.
                 </p>
               </div>
             </div>
@@ -664,11 +657,11 @@ const UploadPage = () => {
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <label className="block text-sm font-medium text-white/80">
-                    Select Movie
+                    Start from a sample (optional)
                   </label>
 
                   <p className="text-xs text-white/30 mt-1">
-                    Choose from {allMovies.length} static movies.
+                    {allMovies.length} samples. Every field stays editable.
                   </p>
                 </div>
 
@@ -692,7 +685,7 @@ const UploadPage = () => {
                   type="text"
                   value={searchStaticMovie}
                   onChange={(e) => setSearchStaticMovie(e.target.value)}
-                  placeholder="Search static movies..."
+                  placeholder="Search samples..."
                   className="admin-input pl-10"
                 />
               </div>
@@ -710,7 +703,7 @@ const UploadPage = () => {
                 }}
                 className="admin-input"
               >
-                <option value="">Select a movie</option>
+                <option value="">Blank form</option>
 
                 {filteredStaticMovies.map((movie) => (
                   <option key={movie.id} value={movie.id}>
@@ -822,12 +815,8 @@ const UploadPage = () => {
                       name="title"
                       value={form.title}
                       onChange={handleChange}
-                      readOnly={!!selectedStaticMovie}
                       placeholder="Movie title"
-                      className={cn(
-                        "admin-input",
-                        selectedStaticMovie && "opacity-70",
-                      )}
+                      className="admin-input"
                     />
                   </div>
 
@@ -841,11 +830,7 @@ const UploadPage = () => {
                       type="number"
                       value={form.year}
                       onChange={handleChange}
-                      readOnly={!!selectedStaticMovie}
-                      className={cn(
-                        "admin-input",
-                        selectedStaticMovie && "opacity-70",
-                      )}
+                      className="admin-input"
                     />
                   </div>
 
@@ -858,11 +843,7 @@ const UploadPage = () => {
                       name="rating"
                       value={form.rating}
                       onChange={handleChange}
-                      readOnly={!!selectedStaticMovie}
-                      className={cn(
-                        "admin-input",
-                        selectedStaticMovie && "opacity-70",
-                      )}
+                      className="admin-input"
                     />
                   </div>
 
@@ -875,11 +856,7 @@ const UploadPage = () => {
                       name="duration"
                       value={form.duration}
                       onChange={handleChange}
-                      readOnly={!!selectedStaticMovie}
-                      className={cn(
-                        "admin-input",
-                        selectedStaticMovie && "opacity-70",
-                      )}
+                      className="admin-input"
                     />
                   </div>
 
@@ -948,12 +925,8 @@ const UploadPage = () => {
                       name="description"
                       value={form.description}
                       onChange={handleChange}
-                      readOnly={!!selectedStaticMovie}
                       rows={3}
-                      className={cn(
-                        "admin-input resize-none",
-                        selectedStaticMovie && "opacity-70",
-                      )}
+                      className="admin-input resize-none"
                     />
                   </div>
 
@@ -964,12 +937,8 @@ const UploadPage = () => {
                       name="longDescription"
                       value={form.longDescription}
                       onChange={handleChange}
-                      readOnly={!!selectedStaticMovie}
                       rows={5}
-                      className={cn(
-                        "admin-input resize-none",
-                        selectedStaticMovie && "opacity-70",
-                      )}
+                      className="admin-input resize-none"
                     />
                   </div>
                 </div>
@@ -990,11 +959,7 @@ const UploadPage = () => {
                       name="genres"
                       value={form.genres}
                       onChange={handleChange}
-                      readOnly={!!selectedStaticMovie}
-                      className={cn(
-                        "admin-input",
-                        selectedStaticMovie && "opacity-70",
-                      )}
+                      className="admin-input"
                     />
                   </div>
 
@@ -1005,11 +970,7 @@ const UploadPage = () => {
                       name="cast"
                       value={form.cast}
                       onChange={handleChange}
-                      readOnly={!!selectedStaticMovie}
-                      className={cn(
-                        "admin-input",
-                        selectedStaticMovie && "opacity-70",
-                      )}
+                      className="admin-input"
                     />
                   </div>
                 </div>
@@ -1032,11 +993,7 @@ const UploadPage = () => {
                       name="poster"
                       value={form.poster}
                       onChange={handleChange}
-                      readOnly={!!selectedStaticMovie}
-                      className={cn(
-                        "admin-input",
-                        selectedStaticMovie && "opacity-70",
-                      )}
+                      className="admin-input"
                     />
 
                     {form.poster && (
@@ -1057,11 +1014,7 @@ const UploadPage = () => {
                       name="backdrop"
                       value={form.backdrop}
                       onChange={handleChange}
-                      readOnly={!!selectedStaticMovie}
-                      className={cn(
-                        "admin-input",
-                        selectedStaticMovie && "opacity-70",
-                      )}
+                      className="admin-input"
                     />
 
                     {form.backdrop && (
@@ -1095,11 +1048,7 @@ const UploadPage = () => {
                       max="100"
                       value={form.match}
                       onChange={handleChange}
-                      readOnly={!!selectedStaticMovie}
-                      className={cn(
-                        "admin-input",
-                        selectedStaticMovie && "opacity-70",
-                      )}
+                      className="admin-input"
                     />
                   </div>
 

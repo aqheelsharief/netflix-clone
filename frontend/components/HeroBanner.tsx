@@ -1,9 +1,9 @@
 "use client";
 
-import { Play, Info, Volume2, VolumeX } from "lucide-react";
-import { useState } from "react";
+import { Play, Info } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Movie } from "@/lib/movie";
+import { usePlayGate } from "@/hooks/usePlayGate";
 import { titleHref } from "@/lib/titles";
 
 type HeroBannerProps = {
@@ -12,8 +12,9 @@ type HeroBannerProps = {
 };
 
 export default function HeroBanner({ movie, onMoreInfo }: HeroBannerProps) {
-  const [muted, setMuted] = useState(true);
   const router = useRouter();
+  const gate = usePlayGate();
+  const isMovie = (movie.kind ?? "movie") === "movie";
 
   return (
     <div className="relative h-[56.25vw] max-h-[85vh] min-h-[400px] w-full">
@@ -29,7 +30,7 @@ export default function HeroBanner({ movie, onMoreInfo }: HeroBannerProps) {
       <div className="relative z-10 flex flex-col justify-end h-full pb-[20%] md:pb-[10%] px-4 md:px-12 max-w-3xl">
         <div className="flex items-center gap-2 mb-3 animate-fade-in-up">
           <span className="text-red-500 font-bold text-sm tracking-widest uppercase">
-            N Series
+            {isMovie ? "N Film" : "N Series"}
           </span>
           {movie.isTop10 && (
             <span className="bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded">
@@ -62,11 +63,15 @@ export default function HeroBanner({ movie, onMoreInfo }: HeroBannerProps) {
 
         <div className="flex items-center gap-3 animate-fade-in-up">
           <button
-            onClick={() => router.push(titleHref({ kind: movie.kind ?? "movie", id: movie.id }))}
+            disabled={isMovie && gate.disabled}
+            onClick={() => {
+              const href = titleHref({ kind: movie.kind ?? "movie", id: movie.id });
+              router.push(isMovie ? gate.href(href) : href); // a series opens its page (browsing); only a movie plays here
+            }}
             className="flex items-center gap-2 bg-white text-black px-6 md:px-8 py-2 md:py-2.5 rounded-md font-bold text-base md:text-lg hover:bg-white/80 transition-colors"
           >
             <Play className="w-5 h-5 md:w-6 md:h-6 fill-black" />
-            Play
+            {isMovie ? gate.label("Play") : "Play"}
           </button>
           <button
             onClick={() => onMoreInfo(movie)}
@@ -79,17 +84,6 @@ export default function HeroBanner({ movie, onMoreInfo }: HeroBannerProps) {
       </div>
 
       <div className="absolute bottom-0 right-0 z-10 flex items-center gap-4 pb-[10%] md:pb-[8%] pr-4 md:pr-12">
-        <button
-          onClick={() => setMuted(!muted)}
-          className="w-9 h-9 md:w-11 md:h-11 border-2 border-white/50 rounded-full flex items-center justify-center text-white hover:border-white transition-colors"
-          aria-label={muted ? "Unmute" : "Mute"}
-        >
-          {muted ? (
-            <VolumeX className="w-4 h-4 md:w-5 md:h-5" />
-          ) : (
-            <Volume2 className="w-4 h-4 md:w-5 md:h-5" />
-          )}
-        </button>
         <div className="border-l-4 border-white/80 bg-black/40 backdrop-blur-sm pl-3 pr-8 py-1">
           <span className="text-white text-sm md:text-base font-medium">
             {movie.rating === "TV-MA" ? "M" : movie.rating}

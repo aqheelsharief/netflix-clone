@@ -49,6 +49,7 @@ const world = () => {
     ]),
     ViewEvent: fakeModel([{ _id: "v1", contentType: "episode", contentId: "e1" }, { _id: "v2", contentType: "movie", contentId: "m1" }]),
     Watchlist: fakeModel([{ _id: "w1", profile: "pr1", series: "s1" }, { _id: "w2", profile: "pr1", movie: "m1" }]),
+    Feedback: fakeModel([{ _id: "fb1", contentType: "series", contentId: "s1" }, { _id: "fb2", contentType: "movie", contentId: "m1" }]),
   };
   return { models, files: [f1, f2, f3] };
 };
@@ -140,6 +141,7 @@ test("deleteSeries: 409 without cascade; cascade removes everything incl. watchl
   assert.equal(models.Series.docs.length + models.Season.docs.length + models.Episode.docs.length, 0);
   assert.deepEqual(models.PlaybackProgress.docs.map((d) => d._id), ["p3"], "movie progress stays");
   assert.deepEqual(models.Watchlist.docs.map((d) => d._id), ["w2"], "movie watchlist stays");
+  assert.deepEqual(models.Feedback.docs.map((d) => d._id), ["fb2"], "movie feedback stays");
   assert.deepEqual(models.ViewEvent.docs.map((d) => d._id), ["v2"]);
 });
 

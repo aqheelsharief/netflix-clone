@@ -20,5 +20,6 @@ export const recToMovie = (item: RecItem): Movie => ({
   isTop10: item.isTop10 ?? false,
   matchPct: item.matchPct,
   reason: item.reason,
-  kind: item.kind === "series" ? "series" : undefined,
+  // engine rows mark series with contentType, the series row and search hits with kind
+  kind: (item.kind ?? item.contentType) === "series" ? "series" : undefined,
 });

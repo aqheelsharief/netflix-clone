@@ -4,6 +4,11 @@ import VideoPlayer from "@/components/VideoPlayer";
 import RequireAuth from "@/components/RequireAuth";
 import { useAuth } from "@/context/Authcontext";
 import { usePlayback } from "@/hooks/usePlayback";
+import { usePlayerBilling } from "@/hooks/usePlayerBilling";
+import { useEntitlement } from "@/hooks/useBilling";
+import { PlaybackBlockedScreen } from "@/components/billing/PlaybackBlockedOverlay";
+import { getBlockedView } from "@/lib/billing/playbackBlocked";
+import { createRecoveryLimiter } from "@/lib/billing/qualityMenu";
 import { useProgressSaver } from "@/hooks/useProgressSaver";
 import { progressApi } from "@/lib/api/progressApi";
 import axiosInstance from "@/lib/axios";
@@ -75,8 +80,10 @@ const WatchPage = () => {
     };
   }, [id]);
 
-  const { state, resumeFrom, refresh, retry } = usePlayback(id, profileId);
   const toast = useToast();
+  const playback = usePlayback(id, profileId, "movie", { onNotice: (m) => toast.info(m) });
+  const { state, resumeFrom, refresh, retry } = playback;
+  const { maxStreams } = useEntitlement();
   const { report, offline } = useProgressSaver({
     profileId,
     contentId: id,
@@ -85,20 +92,18 @@ const WatchPage = () => {
 
   // Video errors: first try a fresh token (the usual cause), then show the error panel.
   const [playerError, setPlayerError] = useState<string | null>(null);
-  const recoveries = useRef<number[]>([]);
+  const limiter = useRef(createRecoveryLimiter({ max: PLAYER_CONFIG.maxAutoRecoveries, windowMs: PLAYER_CONFIG.autoRecoveryWindowMs })).current;
   const handleStreamError = useCallback(() => {
-    const now = Date.now();
-    recoveries.current = recoveries.current.filter((t) => now - t < PLAYER_CONFIG.autoRecoveryWindowMs);
-    if (recoveries.current.length >= PLAYER_CONFIG.maxAutoRecoveries) {
+    // A media error cannot say why (the browser hides the status code): re-mint, which also renews the lease and shows 402/409 if that is the cause.
+    if (!limiter.allow()) {
       setPlayerError("The video could not be played. Check your connection and try again.");
       return;
     }
-    recoveries.current.push(now);
     void refresh();
-  }, [refresh]);
+  }, [refresh, limiter]);
 
   const handleRetry = useCallback(() => {
-    recoveries.current = [];
+    limiter.reset();
     setPlayerError(null);
     retry();
   }, [retry]);
@@ -108,6 +113,7 @@ const WatchPage = () => {
   }, [profileId, id]);
 
   const goBack = useCallback(() => router.push("/browse"), [router]);
+  const billing = usePlayerBilling({ playback, profileId, contentId: id, contentType: "movie", onBack: goBack });
 
   if (movieState === "loading" || state.status === "loading") {
     return (
@@ -127,6 +133,11 @@ const WatchPage = () => {
         actions={[{ label: "Back to Browse", onClick: goBack }]}
       />
     );
+  }
+
+  if (state.status === "error" && (state.code === "SUBSCRIPTION_REQUIRED" || state.code === "STREAM_LIMIT_REACHED")) {
+    const kind = state.code === "SUBSCRIPTION_REQUIRED" ? "subscription" : "limit";
+    return <PlaybackBlockedScreen view={getBlockedView(kind, { maxStreams })} onRetry={retry} onBack={goBack} />;
   }
 
   if (state.status === "error") {
@@ -159,6 +170,7 @@ const WatchPage = () => {
       onRetry={handleRetry}
       offline={offline}
       resumedFrom={resumeFrom}
+      {...billing.playerProps}
     />
   );
 };

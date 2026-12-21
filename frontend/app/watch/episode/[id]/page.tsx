@@ -7,6 +7,11 @@ import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/context/Authcontext";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { usePlayback } from "@/hooks/usePlayback";
+import { usePlayerBilling } from "@/hooks/usePlayerBilling";
+import { useEntitlement } from "@/hooks/useBilling";
+import { PlaybackBlockedScreen } from "@/components/billing/PlaybackBlockedOverlay";
+import { getBlockedView } from "@/lib/billing/playbackBlocked";
+import { createRecoveryLimiter } from "@/lib/billing/qualityMenu";
 import { useProgressSaver } from "@/hooks/useProgressSaver";
 import { progressApi } from "@/lib/api/progressApi";
 import { seriesApi } from "@/lib/api/seriesApi";
@@ -26,7 +31,9 @@ function EpisodeWatch({ id }: { id: string }) {
   const meta = useAsyncData((s) => seriesApi.episode(profileId!, id, s), [profileId, id], { enabled: !!profileId });
   const episode = meta.data?.episode ?? null;
 
-  const { state, resumeFrom, refresh, retry } = usePlayback(id, profileId, "episode");
+  const playback = usePlayback(id, profileId, "episode", { onNotice: (m) => toast.info(m) });
+  const { state, resumeFrom, refresh, retry } = playback;
+  const { maxStreams } = useEntitlement();
   const { report, offline } = useProgressSaver({
     profileId,
     contentId: id,
@@ -35,19 +42,17 @@ function EpisodeWatch({ id }: { id: string }) {
   });
 
   const [playerError, setPlayerError] = useState<string | null>(null);
-  const recoveries = useRef<number[]>([]);
+  const limiter = useRef(createRecoveryLimiter({ max: PLAYER_CONFIG.maxAutoRecoveries, windowMs: PLAYER_CONFIG.autoRecoveryWindowMs })).current;
   const handleStreamError = useCallback(() => {
-    const now = Date.now();
-    recoveries.current = recoveries.current.filter((t) => now - t < PLAYER_CONFIG.autoRecoveryWindowMs);
-    if (recoveries.current.length >= PLAYER_CONFIG.maxAutoRecoveries) {
+    // A media error cannot say why (the browser hides the status code): re-mint, which also renews the lease and shows 402/409 if that is the cause.
+    if (!limiter.allow()) {
       setPlayerError("The video could not be played. Check your connection and try again.");
       return;
     }
-    recoveries.current.push(now);
     void refresh();
-  }, [refresh]);
+  }, [refresh, limiter]);
   const handleRetry = useCallback(() => {
-    recoveries.current = [];
+    limiter.reset();
     setPlayerError(null);
     retry();
   }, [retry]);
@@ -58,11 +63,15 @@ function EpisodeWatch({ id }: { id: string }) {
   const seriesId = episode?.series.id;
   const goBack = useCallback(() => router.push(seriesId ? `/series/${seriesId}` : "/browse"), [router, seriesId]);
 
+  const billing = usePlayerBilling({ playback, profileId, contentId: id, contentType: "episode", onBack: goBack });
+
   const next = episode?.next ?? null;
   // replace, not push: Back from the next episode should leave the player, not return to a finished episode
   const playNext = useCallback(() => {
-    if (next) router.replace(episodeHref(next.id));
-  }, [router, next]);
+    if (!next) return;
+    billing.keepLeaseOnExit(); // the next mint replaces this session's lease; a late release could delete the new one
+    router.replace(episodeHref(next.id));
+  }, [router, next, billing]);
   const nextInfo = useMemo(
     () => (next ? { label: episodeLabel(next.seasonNumber, next.episodeNumber), title: next.title, thumbnail: next.thumbnail } : null),
     [next],
@@ -85,6 +94,10 @@ function EpisodeWatch({ id }: { id: string }) {
         actions={[{ label: "Switch profile", onClick: () => router.push("/profiles"), primary: true }, { label: "Back to Browse", onClick: () => router.push("/browse") }]}
       />
     );
+  }
+  if (state.status === "error" && (state.code === "SUBSCRIPTION_REQUIRED" || state.code === "STREAM_LIMIT_REACHED")) {
+    const kind = state.code === "SUBSCRIPTION_REQUIRED" ? "subscription" : "limit";
+    return <PlaybackBlockedScreen view={getBlockedView(kind, { maxStreams })} onRetry={retry} onBack={goBack} />;
   }
   if (meta.error || state.status === "error") {
     return (
@@ -127,6 +140,7 @@ function EpisodeWatch({ id }: { id: string }) {
       introRange={intro}
       nextEpisode={nextInfo}
       onPlayNext={playNext}
+      {...billing.playerProps}
     />
   );
 }

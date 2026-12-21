@@ -4,6 +4,7 @@ import Episode from "../models/Episode.js";
 import PlaybackProgress from "../models/PlaybackProgress.js";
 import ViewEvent from "../models/ViewEvent.js";
 import Watchlist from "../models/Watchlist.js";
+import Feedback from "../models/Feedback.js";
 import HttpError from "../utils/HttpError.js";
 import { resolveUploadPath, unlinkAll } from "../utils/safeUnlink.js";
 import { purgeForEpisodes } from "./progressService.js";
@@ -17,7 +18,7 @@ import { purgeForEpisodes } from "./progressService.js";
 | There are no counters to fix afterwards: counts are computed on read (S8), so they cannot drift.
 */
 
-export const defaultModels = { Series, Season, Episode, PlaybackProgress, ViewEvent, Watchlist };
+export const defaultModels = { Series, Season, Episode, PlaybackProgress, ViewEvent, Watchlist, Feedback };
 
 // Every file an episode owns. Task 4 extends THIS function (renditions) and nothing else here.
 export const episodeFilePaths = (episode) => [resolveUploadPath(episode.videoUrl)].filter(Boolean);
@@ -57,6 +58,7 @@ export const deleteSeries = async (series, { cascade = false, models = defaultMo
   await purgeForEpisodes(models, episodes.map((episode) => episode._id));
   await models.PlaybackProgress.deleteMany({ series: series._id }); // series-level rows
   await models.Watchlist.deleteMany({ series: series._id });
+  await models.Feedback.deleteMany({ contentType: "series", contentId: series._id });
   await models.Episode.deleteMany({ series: series._id });
   await models.Season.deleteMany({ series: series._id });
   await models.Series.deleteMany({ _id: series._id });

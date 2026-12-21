@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlayGate } from "@/hooks/usePlayGate";
 import { episodeHref } from "@/lib/titles";
 import { formatDuration } from "@/lib/time";
 import type { EpisodeCard } from "@/lib/seriesTypes";
@@ -8,12 +9,13 @@ import Link from "next/link";
 
 /** One episode: thumbnail, number, title, runtime, a red progress bar when started, "Watched" when finished. */
 export default function EpisodeRow({ episode }: { episode: EpisodeCard }) {
+  const gate = usePlayGate();
   const p = episode.progress;
   const pct = p ? Math.max(0, Math.min(100, Math.round(p.percent))) : 0;
   return (
     <li>
       <Link
-        href={episodeHref(episode.id)}
+        href={gate.href(episodeHref(episode.id))}
         className="group flex gap-4 rounded-md p-3 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
       >
         <span className="w-6 shrink-0 self-center text-center text-xl text-white/60">{episode.episodeNumber}</span>

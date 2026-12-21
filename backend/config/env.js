@@ -13,6 +13,18 @@ const float = (name, fallback) => {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 };
 
+// Integer that may be 0 (0 = "off" for the billing jobs). Anything invalid falls back.
+const intOrZero = (name, fallback) => {
+  const n = Number.parseInt(process.env[name] ?? "", 10);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+
+const bool = (name, fallback = false) => {
+  const raw = (process.env[name] ?? "").trim().toLowerCase();
+  if (raw === "") return fallback;
+  return raw === "true" || raw === "1";
+};
+
 const parseTrustProxy = () => {
   const raw = (process.env.TRUST_PROXY ?? "").trim().toLowerCase();
   if (raw === "") return process.env.NODE_ENV === "production" ? 1 : false;
@@ -178,6 +190,107 @@ export const env = {
   get FEEDBACK_RATE_PER_MIN() {
     return int("FEEDBACK_RATE_PER_MIN", 60);
   },
+
+  // ---- Subscriptions & billing (Task 4) ----
+  // "simulated" = built-in fake gateway (default, no account needed). "razorpay" = Razorpay Test Mode.
+  get PAYMENT_MODE() {
+    return (process.env.PAYMENT_MODE || "simulated").trim().toLowerCase();
+  },
+  get RAZORPAY_KEY_ID() {
+    return (process.env.RAZORPAY_KEY_ID || "").trim();
+  },
+  // Secrets: never log, never return in a response.
+  get RAZORPAY_KEY_SECRET() {
+    return (process.env.RAZORPAY_KEY_SECRET || "").trim();
+  },
+  // The secret typed into the Razorpay dashboard webhook form (NOT the key secret).
+  get RAZORPAY_WEBHOOK_SECRET() {
+    return (process.env.RAZORPAY_WEBHOOK_SECRET || "").trim();
+  },
+  // The simulated gateway signs its own payloads with this. Fixed fallback is for development only.
+  get SIMULATED_WEBHOOK_SECRET() {
+    return (process.env.SIMULATED_WEBHOOK_SECRET || "").trim() || "dev-only-simulated-webhook-secret";
+  },
+  get hasExplicitSimulatedSecret() {
+    return Boolean((process.env.SIMULATED_WEBHOOK_SECRET || "").trim());
+  },
+  get BILLING_GRACE_DAYS() {
+    return Math.min(14, intOrZero("BILLING_GRACE_DAYS", 3));
+  },
+  get LEASE_TTL_SECONDS() {
+    return int("LEASE_TTL_SECONDS", 75);
+  },
+  get LEASE_HEARTBEAT_SECONDS() {
+    return int("LEASE_HEARTBEAT_SECONDS", 30);
+  },
+  // 0 turns the scheduler off (tests).
+  get BILLING_SCHEDULER_INTERVAL_MS() {
+    return intOrZero("BILLING_SCHEDULER_INTERVAL_MS", 300000);
+  },
+  // 0 turns scheduled reconciliation off.
+  get RECONCILE_INTERVAL_HOURS() {
+    return intOrZero("RECONCILE_INTERVAL_HOURS", 6);
+  },
+  get BILLING_CURRENCY() {
+    return (process.env.BILLING_CURRENCY || "INR").trim().toUpperCase();
+  },
+  // Only honored in simulated mode (see getBillingEnvProblems).
+  get SIMULATED_AUTO_RENEW() {
+    return this.PAYMENT_MODE === "simulated" && bool("SIMULATED_AUTO_RENEW", false);
+  },
+};
+
+export const PAYMENT_MODES = Object.freeze(["simulated", "razorpay"]);
+
+/*
+| Billing config rules, as data. validateEnv() prints these and exits; tests call this directly
+| (process.exit cannot be tested). `errors` stop the server, `warnings` are only printed.
+*/
+export const getBillingEnvProblems = () => {
+  const errors = [];
+  const warnings = [];
+  const mode = env.PAYMENT_MODE;
+
+  if (!PAYMENT_MODES.includes(mode)) {
+    errors.push('PAYMENT_MODE must be "simulated" or "razorpay"');
+  }
+
+  // Hard stop: the brief says no real money. A live key never starts, whatever else is set.
+  if (env.RAZORPAY_KEY_ID.startsWith("rzp_live_")) {
+    errors.push("Live Razorpay keys are not allowed in this project (use an rzp_test_ key)");
+  }
+
+  if (mode === "razorpay") {
+    if (!env.RAZORPAY_KEY_ID) {
+      errors.push("RAZORPAY_KEY_ID is missing (PAYMENT_MODE=razorpay)");
+    } else if (!env.RAZORPAY_KEY_ID.startsWith("rzp_test_") && !env.RAZORPAY_KEY_ID.startsWith("rzp_live_")) {
+      errors.push("RAZORPAY_KEY_ID must start with rzp_test_");
+    }
+    if (!env.RAZORPAY_KEY_SECRET) errors.push("RAZORPAY_KEY_SECRET is missing (PAYMENT_MODE=razorpay)");
+    if (!env.RAZORPAY_WEBHOOK_SECRET) errors.push("RAZORPAY_WEBHOOK_SECRET is missing (PAYMENT_MODE=razorpay)");
+  }
+
+  if (env.isProduction && mode === "simulated" && !env.hasExplicitSimulatedSecret) {
+    errors.push("SIMULATED_WEBHOOK_SECRET must be set explicitly when NODE_ENV=production");
+  }
+
+  if (env.BILLING_CURRENCY !== "INR") errors.push("BILLING_CURRENCY must be INR");
+
+  const rawGrace = process.env.BILLING_GRACE_DAYS;
+  if (rawGrace !== undefined && rawGrace !== "") {
+    const n = Number(rawGrace);
+    if (!Number.isInteger(n) || n < 0 || n > 14) errors.push("BILLING_GRACE_DAYS must be an integer from 0 to 14");
+  }
+
+  if (env.LEASE_TTL_SECONDS <= 2 * env.LEASE_HEARTBEAT_SECONDS) {
+    errors.push("LEASE_TTL_SECONDS must be greater than twice LEASE_HEARTBEAT_SECONDS");
+  }
+
+  if (mode === "razorpay" && bool("SIMULATED_AUTO_RENEW", false)) {
+    warnings.push("SIMULATED_AUTO_RENEW is ignored when PAYMENT_MODE=razorpay");
+  }
+
+  return { errors, warnings };
 };
 
 export const validateEnv = () => {
@@ -215,6 +328,9 @@ export const validateEnv = () => {
   if (Math.abs(weightSum - 1) > 1e-9) {
     console.warn(`[rec] REC_WEIGHT_* sum to ${weightSum}, not 1. They will be normalized.`);
   }
+  const billing = getBillingEnvProblems();
+  problems.push(...billing.errors);
+  for (const warning of billing.warnings) console.warn(`[billing] ${warning}`);
   if (problems.length) {
     console.error(
       `Invalid environment:\n - ${problems.join("\n - ")}\nCopy .env.example to .env and fill it in.`,

@@ -153,8 +153,8 @@ export const register = async (req, res) => {
     throw new HttpError(400, "Please enter a valid email address", "VALIDATION_ERROR");
   }
   // bcrypt only uses the first 72 bytes of a password.
-  if (password.length < 6 || password.length > 72) {
-    throw new HttpError(400, "Password must be between 6 and 72 characters", "VALIDATION_ERROR");
+  if (password.length < 8 || password.length > 72) {
+    throw new HttpError(400, "Password must be between 8 and 72 characters", "VALIDATION_ERROR");
   }
 
   if (await User.findOne({ email: cleanEmail })) {

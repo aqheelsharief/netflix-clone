@@ -7,7 +7,7 @@ const asString = (value) => (value == null ? value : String(value));
 export const toItem = (movie, extras = {}) => {
   const item = {
     id: String(movie._id),
-    contentType: "movie",
+    contentType: movie.contentType ?? "movie",
     title: movie.title,
     description: movie.description,
     poster: movie.poster,

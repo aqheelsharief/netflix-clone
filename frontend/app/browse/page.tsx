@@ -21,6 +21,8 @@ import { episodeLabel } from "@/lib/time";
 import { PLAYER_CONFIG } from "@/lib/playerConfig";
 import { useToast } from "@/components/ui/Toast";
 import { useRouter } from "next/navigation";
+import { usePlayGate } from "@/hooks/usePlayGate";
+import NoPlanStrip from "@/components/billing/NoPlanStrip";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function NavbarWithSuspense() {
@@ -54,6 +56,7 @@ const toContinueEntry = (item: ContinueItem): ContinueEntry => {
 function BrowseContent() {
   const { selectedProfile } = useAuth();
   const router = useRouter();
+  const gate = usePlayGate();
   const toast = useToast();
 
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
@@ -270,6 +273,7 @@ function BrowseContent() {
           </div>
         ) : (
           <>
+            <NoPlanStrip />
             {hero && <HeroBanner movie={hero} onMoreInfo={handleSelectMovie} />}
 
             <div className="relative z-20 -mt-16 md:-mt-32 pb-12">
@@ -282,7 +286,7 @@ function BrowseContent() {
                   title={`Continue Watching for ${selectedProfile?.name ?? "You"}`}
                   movies={continueItems.map((item) => item.movie)}
                   progressById={progressById}
-                  onSelectMovie={(movie) => router.push(continueItems.find((item) => item.movie.id === movie.id)?.href ?? titleHref({ kind: "movie", id: movie.id }))}
+                  onSelectMovie={(movie) => router.push(gate.href(continueItems.find((item) => item.movie.id === movie.id)?.href ?? titleHref({ kind: "movie", id: movie.id })))}
                   onRemove={removeFromContinue}
                 />
               )}

@@ -1,5 +1,6 @@
 "use client";
 
+import FeedbackButtons from "@/components/series/FeedbackButtons";
 import EpisodeRow from "@/components/series/EpisodeRow";
 import PageShell from "@/components/series/PageShell";
 import WatchlistButton from "@/components/series/WatchlistButton";
@@ -7,6 +8,7 @@ import { EmptyState, ErrorState, Skeleton, errorVariantOf } from "@/components/u
 import { useAuth } from "@/context/Authcontext";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { seriesApi } from "@/lib/api/seriesApi";
+import { usePlayGate } from "@/hooks/usePlayGate";
 import { playButtonModel } from "@/lib/seriesPlay";
 import { seasonHref, titleHref } from "@/lib/titles";
 import { Play } from "lucide-react";
@@ -18,6 +20,7 @@ function SeriesContent() {
   const { seriesId } = useParams<{ seriesId: string }>();
   const { selectedProfile } = useAuth();
   const router = useRouter();
+  const gate = usePlayGate(); // hook order: before any early return
   const profileId = selectedProfile?._id as string | undefined;
   const enabled = !!profileId && !!seriesId;
 
@@ -60,6 +63,7 @@ function SeriesContent() {
   }
 
   const play = playButtonModel(series.resume, series.playTarget);
+  const gated = play ? { label: gate.label(play.label), href: gate.href(play.href) } : null;
   const meta = [series.releaseYear, series.maturityRating, `${series.seasons.length} Season${series.seasons.length === 1 ? "" : "s"}`].filter(Boolean);
 
   return (
@@ -72,15 +76,16 @@ function SeriesContent() {
           <p className="text-sm text-white/70">{meta.join(" · ")}{series.genres.length ? ` · ${series.genres.join(", ")}` : ""}</p>
           <div className="flex flex-wrap gap-3">
             {play ? (
-              <Link href={play.href} className="flex items-center gap-2 rounded bg-white px-6 py-2.5 font-semibold text-black hover:bg-white/80">
+              <Link href={gated!.href} aria-disabled={gate.disabled} className="flex items-center gap-2 rounded bg-white px-6 py-2.5 font-semibold text-black hover:bg-white/80 aria-disabled:pointer-events-none aria-disabled:opacity-60">
                 <Play className="h-5 w-5 fill-black" />
-                {play.label}
+                {gated!.label}
               </Link>
             ) : (
               <button type="button" disabled className="rounded bg-white/30 px-6 py-2.5 font-semibold text-white/70">Coming soon</button>
             )}
-            <WatchlistButton profileId={profileId!} seriesId={series.id} initial={series.inWatchlist} />
+            <WatchlistButton profileId={profileId!} id={series.id} kind="series" initial={series.inWatchlist} />
           </div>
+          <FeedbackButtons key={`${profileId}-${series.id}`} profileId={profileId!} seriesId={series.id} />
           <p className="max-w-2xl text-white/90">{series.longDescription || series.description}</p>
           {series.cast.length > 0 && <p className="max-w-2xl text-sm text-white/60">Cast: {series.cast.join(", ")}</p>}
         </div>

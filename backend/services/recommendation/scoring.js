@@ -177,7 +177,7 @@ export const diversify = (ranked, { top = 40, penalty = 0.08 } = {}) => {
 // ---------- rows + duplicate prevention ----------
 const toEntry = (item) => ({
   id: idOf(item.movie),
-  contentType: "movie",
+  contentType: item.movie.contentType ?? "movie",
   score: item.score,
   matchPct: item.matchPct,
   reason: item.reason,

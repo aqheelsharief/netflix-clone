@@ -124,7 +124,7 @@ test("DELETE is idempotent, honours ?clear=, and invalidates once per call", asy
 test("non-movie content type -> 400 UNSUPPORTED_CONTENT_TYPE", async () => {
   const { setFeedback, clearFeedback } = setup();
   await assert.rejects(
-    run(setFeedback, post(adult, movies.kid._id, "not_interested", "series")),
+    run(setFeedback, post(adult, movies.kid._id, "not_interested", "episode")),
     (e) => e.status === 400 && e.code === "UNSUPPORTED_CONTENT_TYPE",
   );
   await assert.rejects(

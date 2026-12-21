@@ -2,7 +2,7 @@ import { allowedRatings } from "../../utils/maturity.js";
 
 /*
 | Candidate generation. Keys are (contentType, id) pairs, never a bare id, so series can join in
-| Task 5 without changing the callers (doc 2, section 7). Today only "movie" exists.
+| Task 5 without changing the callers (doc 2, section 7). Series candidates live in seriesSource.js.
 */
 export const contentKey = (contentType, id) => `${contentType}:${id}`;
 

@@ -11,6 +11,7 @@ import { recommendationApi } from "@/lib/api/recommendationApi";
 import { getApiError } from "@/lib/api/apiError";
 import { recToMovie } from "@/lib/recToMovie";
 import { useFeedback } from "@/hooks/useFeedback";
+import { titleHref } from "@/lib/titles";
 import axios from "axios";
 
 import { SearchIcon, Loader2 } from "lucide-react";
@@ -18,7 +19,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import React, { Suspense, useEffect, useState } from "react";
 import { useAuth } from "@/context/Authcontext";
 
-const page = () => {
+const Page = () => {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#141414]" />}>
       <RequireAuth requireProfile>
@@ -96,6 +97,10 @@ function SearchPage() {
   const results = searchResults;
 
   const handleSelectMovie = (movie: Movie) => {
+    if (movie.kind === "series") {
+      router.push(titleHref({ kind: "series", id: movie.id }));
+      return;
+    }
     setSelectedMovie(movie);
     setModalOpen(true);
   };
@@ -224,6 +229,12 @@ function SearchPage() {
                       <span className="border border-white/30 text-white/60 text-[10px] px-1">
                         {movie.rating}
                       </span>
+
+                      {movie.kind === "series" && (
+                        <span className="rounded bg-white/15 px-1 text-[10px] font-semibold uppercase tracking-wide text-white">
+                          Series
+                        </span>
+                      )}
                     </div>
 
                     <p className="text-white text-sm font-medium truncate">
@@ -254,4 +265,4 @@ function SearchPage() {
   );
 }
 
-export default page;
+export default Page;

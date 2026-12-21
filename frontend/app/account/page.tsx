@@ -2,10 +2,16 @@
 
 import AccountShell from "@/components/account/AccountShell";
 import { useAuth } from "@/context/Authcontext";
-import { ChevronRight, MonitorSmartphone, ShieldCheck } from "lucide-react";
+import { ChevronRight, CreditCard, MonitorSmartphone, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 
 const LINKS = [
+  {
+    href: "/account/billing",
+    icon: CreditCard,
+    title: "Billing & plan",
+    hint: "Your plan, payment history, receipts and who is watching.",
+  },
   {
     href: "/account/devices",
     icon: MonitorSmartphone,

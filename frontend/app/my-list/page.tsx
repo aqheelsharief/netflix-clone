@@ -127,9 +127,16 @@ function MyListContent() {
       <MovieDetailModal
         movie={selected}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) list.reload(); // the title may have been added or removed inside the modal
+        }}
         feedback={{ viewFor: feedback.viewFor, apply: feedback.apply }}
-        onSelectMovie={(m) => { setSelected(m); setOpen(true); }}
+        onSelectMovie={(m) => {
+          if (m.kind === "series") return router.push(titleHref({ kind: "series", id: m.id }));
+          setSelected(m);
+          setOpen(true);
+        }}
       />
     </div>
   );
