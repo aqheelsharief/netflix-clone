@@ -82,7 +82,7 @@ seriesSchema.pre("validate", function () {
   if (this.isPublished && !this.publishedAt) this.publishedAt = new Date();
 });
 
-seriesSchema.index({ title: "text", description: "text" }, { weights: { title: 5, description: 1 }, name: "series_text" });
+seriesSchema.index({ title: "text", description: "text" }, { weights: { title: 5, description: 1 }, name: "series_text", default_language: "english", language_override: "searchLanguage" });
 // Duplicate guard (S7): same title + year, ignoring upper/lower case. The index is the real guarantee.
 seriesSchema.index({ title: 1, releaseYear: 1 }, { unique: true, collation: { locale: "en", strength: 2 }, name: "series_title_year_uq" });
 seriesSchema.index({ isPublished: 1, publishedAt: -1 });
@@ -90,4 +90,5 @@ seriesSchema.index({ genres: 1 });
 seriesSchema.index({ isTop10: 1 });
 seriesSchema.index({ isNewRelease: 1 });
 
+seriesSchema.index({ isPublished: 1, createdAt: -1 }); // admin list
 export default mongoose.model("Series", seriesSchema);

@@ -8,6 +8,7 @@ import { Bell, ChevronDown, Gift, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { isStaff } from "@/lib/roles";
 
 const AVATAR_COLORS = [
   "bg-gradient-to-br from-red-500 to-red-700",
@@ -374,29 +375,16 @@ const Navbar = () => {
                   {/* Divider */}
 
                   <div className="border-t border-white/10 my-2" />
-                  {user?.role === "admin" && (
-                    <>
-                      <button
-                        onClick={() => {
-                          setShowProfile(false);
-                          router.push("/upload");
-                        }}
-                        className="w-full text-left px-4 py-2 text-sm text-white/70 hover:text-white transition-colors"
-                      >
-                        Upload Movies
-                      </button>
-                      <button
-                        onClick={() => {
-                          setShowProfile(false);
-                          router.push("/upload/series");
-                        }}
-                        className="w-full text-left px-4 py-2 text-sm text-white/70 hover:text-white transition-colors"
-                      >
-                        Manage Series
-                      </button>
-
-                      <div className="border-t border-white/10 my-2" />
-                    </>
+                  {isStaff(user?.role) && (
+                    <button
+                      onClick={() => {
+                        setShowProfile(false);
+                        router.push("/admin/dashboard");
+                      }}
+                      className="w-full text-left px-4 py-2 text-sm text-white/70 hover:text-white transition-colors"
+                    >
+                      Admin
+                    </button>
                   )}
                   {/* Manage Profiles */}
 

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "http";
@@ -269,7 +270,7 @@ test("the REAL app does not mount the simulate router in production (404) but do
     });`;
   const run = (extra) =>
     execFileSync(process.execPath, ["--input-type=module", "-e", script], {
-      cwd: new URL("..", import.meta.url).pathname,
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
       env: { PATH: process.env.PATH, JWT_SECRET: "j".repeat(40), STREAM_TOKEN_SECRET: "t".repeat(40), ...extra },
       encoding: "utf8",
     });

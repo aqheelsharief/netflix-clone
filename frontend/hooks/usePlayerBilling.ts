@@ -13,6 +13,7 @@ import { getQualityMenu } from "@/lib/billing/qualityMenu";
 import { createLeaseReleaser, createStreamLease, type StreamLease } from "@/lib/billing/streamLease";
 import type { Plan } from "@/lib/billing/types";
 import type { usePlayback } from "@/hooks/usePlayback";
+import { isFullAdmin } from "@/lib/roles";
 
 type Playback = ReturnType<typeof usePlayback>;
 
@@ -26,7 +27,7 @@ export function usePlayerBilling({ playback, profileId, contentId, contentType, 
   const { user } = useAuth();
   const { config } = useBilling();
   const entitlement = useEntitlement();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = isFullAdmin(user?.role);
   const plans = useAsyncData<Plan[]>(() => billingApi.getPlans(), []);
 
   const [blocked, setBlocked] = useState<BlockedKind | null>(null);

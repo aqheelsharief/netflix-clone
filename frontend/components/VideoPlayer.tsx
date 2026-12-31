@@ -9,8 +9,6 @@ import {
   Volume1,
   Maximize,
   Minimize,
-  SkipBack,
-  SkipForward,
   Rewind,
   FastForward,
   Settings,
@@ -106,7 +104,6 @@ export default function VideoPlayer({
   const [showControls, setShowControls] = useState(true);
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [showSettings, setShowSettings] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [resumeToast, setResumeToast] = useState(resumedFrom);
@@ -128,7 +125,6 @@ export default function VideoPlayer({
   const wasPlayingRef = useRef(true);
   const pendingSeekRef = useRef<number | null>(startAt > 0 ? startAt : null);
   const startedRef = useRef(false);
-  const errorCountRef = useRef(0);
 
   const emit = useCallback((reason: PlayerTickReason) => {
     const video = videoRef.current;
@@ -200,7 +196,6 @@ export default function VideoPlayer({
     hideTimeoutRef.current = setTimeout(() => {
       if (videoRef.current && !videoRef.current.paused) {
         setShowControls(false);
-        setShowSettings(false);
         setShowSpeedMenu(false);
       }
     }, 3500);
@@ -267,7 +262,6 @@ export default function VideoPlayer({
       if (!stallTimer) {
         stallTimer = setTimeout(() => {
           stallTimer = null;
-          errorCountRef.current += 1;
           onErrorRef.current?.();
         }, PLAYER_CONFIG.stallMs);
       }
@@ -275,7 +269,6 @@ export default function VideoPlayer({
     const onPlaying = () => {
       clearStall();
       setLoading(false);
-      errorCountRef.current = 0;
       if (!startedRef.current) {
         startedRef.current = true;
         onStartRef.current?.();
@@ -298,7 +291,6 @@ export default function VideoPlayer({
       clearStall();
       setLoading(false);
       // Usually an expired stream token or a dropped connection. Ask the parent for a fresh URL.
-      errorCountRef.current += 1;
       onErrorRef.current?.();
     };
 
@@ -442,7 +434,6 @@ export default function VideoPlayer({
       onMouseLeave={() => {
         if (playing) {
           setShowControls(false);
-          setShowSettings(false);
           setShowSpeedMenu(false);
         }
       }}
@@ -595,7 +586,6 @@ export default function VideoPlayer({
               <button
                 onClick={() => {
                   setShowSpeedMenu(!showSpeedMenu);
-                  setShowSettings(false);
                 }}
                 className="text-white hover:text-white/70 transition-colors p-1 flex items-center gap-1"
                 aria-label="Playback speed"

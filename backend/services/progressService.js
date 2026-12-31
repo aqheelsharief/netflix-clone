@@ -1,10 +1,8 @@
 import PlaybackProgress from "../models/PlaybackProgress.js";
-import Movie from "../models/Movie.js";
 import { env } from "../config/env.js";
 import { RESUME_END_GUARD_SEC } from "../config/constants.js";
 import { loadVisibleEpisode } from "./visibilityService.js";
 import { resolveFirstEpisode, resolveNextEpisode, toEpisodeSummary } from "./episodeNavService.js";
-import { canProfileWatch } from "../utils/maturity.js";
 import { computeProgress, normalizeClientTs } from "../utils/progressMath.js";
 
 /*
@@ -108,39 +106,6 @@ export const publicProgress = (row) =>
     lastPlayedAt: row.lastPlayedAt,
     clientUpdatedAt: row.clientUpdatedAt,
   };
-
-/*
-| Unfinished titles of ONE profile, newest first. Rows whose movie was deleted/unpublished are
-| skipped, and the profile's maturity limit is applied again (a Kids profile never gets a row above
-| its cap, even if the movie's rating was edited after the row was created).
-*/
-export const listContinueWatching = async (profile, { limit = env.CONTINUE_WATCHING_LIMIT } = {}) => {
-  const rows = await PlaybackProgress.find({
-    profile: profile._id,
-    contentType: "movie",
-    completed: false,
-    hidden: false,
-    positionSec: { $gte: env.PROGRESS_MIN_SAVE_SEC },
-  })
-    .sort({ lastPlayedAt: -1 })
-    .limit(limit)
-    .lean();
-
-  if (!rows.length) return [];
-
-  const movies = await Movie.find({
-    _id: { $in: rows.map((row) => row.contentId) },
-    isPublished: true,
-  })
-    .select("-videoUrl") // the file path is never sent to browsers
-    .lean();
-  const byId = new Map(movies.map((movie) => [String(movie._id), movie]));
-
-  return rows
-    .map((row) => ({ row, movie: byId.get(String(row.contentId)) }))
-    .filter(({ movie }) => movie && canProfileWatch(profile, movie.maturityRating))
-    .map(({ row, movie }) => ({ movie, progress: publicProgress(row) }));
-};
 
 export const hideFromContinueWatching = (profileId, contentType, contentId) =>
   PlaybackProgress.updateOne({ profile: profileId, contentType, contentId }, { $set: { hidden: true } });

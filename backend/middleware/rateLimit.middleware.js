@@ -1,5 +1,6 @@
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { env } from "../config/env.js";
+import { ADMIN_LIMITS } from "../config/constants.js";
 
 // Shared handler: same JSON shape as the rest of the API.
 const handler = (message) => (req, res) => {
@@ -106,3 +107,29 @@ export const episodeUploadLimiter = rateLimit({
   keyGenerator: perUser,
   handler: handler("Too many video uploads this hour. Try again later."),
 });
+
+// ---- Admin API (Task 6). In memory, per process: several instances would multiply the limits. ----
+// A factory so tests get fresh counters.
+export const createAdminApiLimiters = (rate = ADMIN_LIMITS.RATE) => {
+  const make = (limit, message, { minutes = 15, key = perUser, countFailures = true } = {}) =>
+    rateLimit({
+      ...base,
+      windowMs: minutes * 60 * 1000,
+      limit,
+      keyGenerator: key,
+      skipFailedRequests: !countFailures,
+      handler: handler(message),
+    });
+  const slow = "Too many admin requests. Try again in a few minutes.";
+  return {
+    ip: make(rate.ip, slow, { key: (req) => ipKeyGenerator(req.ip) }),
+    user: make(rate.user, slow),
+    write: make(rate.write, "Too many admin changes. Try again in a few minutes."),
+    // A bad date range must not eat the quota.
+    analytics: make(rate.analytics, slow, { countFailures: false }),
+    exports: make(rate.exportPerHour, "Too many exports this hour. Try again later.", { minutes: 60, countFailures: false }),
+    stepUp: make(rate.stepUp, "Too many password checks. Try again in a few minutes."), // wrong passwords count
+    upload: make(rate.uploadPerHour, "Too many uploads this hour. Try again later.", { minutes: 60 }),
+  };
+};
+export const adminApiLimiters = createAdminApiLimiters();

@@ -1,4 +1,6 @@
-export const ROLES = Object.freeze({ USER: "user", ADMIN: "admin" });
+// Ranked lowest to highest. config/permissions.js decides what each one may do.
+export const ROLES = Object.freeze({ USER: "user", SUPPORT: "support", ADMIN: "admin", SUPERADMIN: "superadmin" });
+export const ROLE_LIST = Object.freeze(Object.values(ROLES));
 
 export const REVOKE_REASONS = Object.freeze([
   "logout",
@@ -56,7 +58,36 @@ export const ERROR_CODES = Object.freeze({
   PAYMENT_PROVIDER_ERROR: 502,
   QUALITY_NOT_ALLOWED: 403,
   STREAM_LEASE_EXPIRED: 403,
+  // Admin dashboard (Task 6)
+  CANNOT_MODIFY_SELF: 403,
+  RANK_TOO_LOW: 403,
+  STEP_UP_REQUIRED: 403,
+  RANGE_TOO_LARGE: 400,
+  EXPORT_TOO_LARGE: 413,
+  BULK_TOO_MANY: 400,
 });
+
+// ---------- Admin dashboard (Task 6) ----------
+export const ADMIN_LIMITS = Object.freeze({
+  BULK_MAX: 100,
+  EXPORT_MAX_ROWS: 50000,
+  ANALYTICS_CACHE_SEC: 60,
+  ANALYTICS_CACHE_ENTRIES: 200,
+  // Per 15 minutes unless the name says otherwise. All keyed by user except `ip` (runs before login is checked).
+  RATE: Object.freeze({ ip: 600, user: 600, write: 120, analytics: 240, stepUp: 5, exportPerHour: 10, uploadPerHour: 30 }),
+  RANGE_MAX_DAYS: 366,
+  WEEKLY_BUCKET_OVER_DAYS: 92,
+});
+
+export const AUDIT_ACTIONS = Object.freeze([
+  "user.view", "user.sessions.view", "user.billing.view", "user.deactivate", "user.activate", "user.note",
+  "role.change", "session.revoke", "session.revoke_all", "profile.update", "profile.enable", "profile.disable",
+  ...["movie", "series", "season", "episode"].flatMap((t) => ["create", "update", "delete", "publish", "unpublish"].map((a) => `${t}.${a}`)),
+  "bulk.publish", "bulk.unpublish", "bulk.delete", "bulk.activate", "bulk.deactivate",
+  "plan.update", "plan.activate", "plan.deactivate", "image.upload",
+  "export.users", "export.movies", "export.series", "export.payments", "export.audit", "export.views",
+  "access.denied",
+]);
 
 // What a progress row / stream token can point at. Only "movie" is playable today;
 // Task 5 (series) adds "episode" here and in services/contentResolver.js.

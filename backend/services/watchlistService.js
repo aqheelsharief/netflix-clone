@@ -42,6 +42,9 @@ export const loadWatchable = async (kind, id, profile, { models = defaults, now 
   }
   const movie = await models.Movie.findOne({ _id: id, isPublished: true });
   if (!movie) throw new HttpError(404, "Movie not found", "NOT_FOUND");
+  if (!canProfileWatch(profile, movie.maturityRating)) {
+    throw new HttpError(403, "This title is not available on this profile", "CONTENT_RESTRICTED");
+  }
   return movie;
 };
 

@@ -1,5 +1,7 @@
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
+import adminRoutes from "../routes/admin/index.js";
 import authRoutes from "../routes/auth.routes.js";
 import sessionRoutes from "../routes/sessions.routes.js";
 import securityRoutes from "../routes/security.routes.js";
@@ -44,6 +46,9 @@ app.set("trust proxy", env.TRUST_PROXY);
 // Do not move this below the body parsers (tests/billing-http-public.test.js fails if you do).
 app.post(WEBHOOK_PATH, ...createWebhookMiddleware({ handleWebhook: lazyHandleWebhook, limiter: billingLimiters.webhookFailures }));
 
+// Security headers. "cross-origin": the frontend runs on another origin and must still load video and images.
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
+
 // CLIENT_URL can hold several origins separated by commas.
 // If it is not set (local dev), any origin is allowed.
 const allowedOrigins = (process.env.CLIENT_URL || "")
@@ -55,9 +60,12 @@ app.use(
   cors({
     origin: allowedOrigins.length ? allowedOrigins : "*",
     // So fetch()-based tools/tests can read Range responses (a <video> tag does not need this).
-    exposedHeaders: ["Content-Range", "Accept-Ranges", "Content-Length"],
+    exposedHeaders: ["Content-Range", "Accept-Ranges", "Content-Length", "Content-Disposition"],
   }),
 );
+
+// Admin API: mounted BEFORE the global body parsers, so nothing is parsed until the caller is known to be staff.
+app.use("/api/admin", adminRoutes);
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));

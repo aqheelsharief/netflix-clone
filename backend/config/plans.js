@@ -1,5 +1,5 @@
 // Seed data for the three plans (doc 1, D15). Prices are integer paise: 14900 = Rs 149.00.
-// Placeholder prices, change them here and run `npm run seed:plans` again.
+// Placeholder prices, change them here and run `npm run billing:seed-plans` again.
 // A price change creates no new rows: seeding upserts by `code`. Existing subscriptions keep the price
 // they paid (Subscription.priceSnapshotPaise), a new price applies to the next purchase.
 export const PLAN_SEED = Object.freeze([

@@ -3,6 +3,8 @@
 import { useAuth } from "@/context/Authcontext";
 import axiosInstance from "@/lib/axios";
 import RequireAuth from "@/components/RequireAuth";
+import EditProfileDialog from "@/components/profile/EditProfileDialog";
+import PreferenceFields from "@/components/profile/PreferenceFields";
 import { cn } from "@/lib/utils";
 import { Check, Pencil, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -21,14 +23,15 @@ const AVATAR_COLORS = [
 
 const MAX_PROFILES = 5;
 const ProfilesPage = () => {
-  const { user, profiles, setProfiles, selectProfile } = useAuth();
+  const { user, profiles, updateProfiles, selectProfile } = useAuth();
   const router = useRouter();
   const [profileList, setProfileList] = useState<any[]>([]);
   const [managing, setManaging] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
-  const [newIsKids, setNewIsKids] = useState(false);
+  const [newPrefs, setNewPrefs] = useState({ isKids: false, language: "English", maturityLevel: "All" });
+  const [editing, setEditing] = useState<any | null>(null);
   const [selectedColor, setSelectedColor] = useState(AVATAR_COLORS[0]);
   const [error, setError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
@@ -38,7 +41,7 @@ const ProfilesPage = () => {
       setLoading(true);
       const response = await axiosInstance.get(`/profiles`);
       const data = response.data;
-      setProfiles(data.profiles);
+      updateProfiles(data.profiles); // also refreshes the stored selected profile
       setProfileList(data.profiles);
     } catch (error) {
       console.error("Error fetching profiles:", error);
@@ -54,37 +57,31 @@ const ProfilesPage = () => {
     fetchProfiles();
   }, [user]);
   const handleSelect = async (profile: any) => {
-    if (managing) return;
+    if (managing) {
+      setEditing(profile);
+      return;
+    }
     const params = new URLSearchParams({ p: profile._id });
     await selectProfile(profile);
     router.push(`/browse?${params.toString()}`);
   };
   const handleAddProfile = async () => {
     if (!newName.trim()) return;
-    const newProfile: any = {
-      id: `Local=${Date.now()}`,
-      name: newName.trim(),
-      avatar: "",
-      isKids: newIsKids,
-      color: selectedColor,
-    };
     try {
       setActionLoading(true);
       const response = await axiosInstance.post("/profiles", {
-        name: newProfile.name,
-        isKids: newProfile.isKids,
-        avatar: newProfile.avatar,
-        maturityLevel: newProfile.isKids ? "7+" : "All",
-        language: "English",
+        name: newName.trim(),
+        avatar: "",
+        ...newPrefs,
       });
       const createdProfile = response.data;
       const updatedProfile = [...profileList, createdProfile.profile];
       setProfileList(updatedProfile);
-      setProfiles(updatedProfile);
+      updateProfiles(updatedProfile);
       setError("");
       // Only reset the form when it worked, so a failure keeps what was typed.
       setNewName("");
-      setNewIsKids(false);
+      setNewPrefs({ isKids: false, language: "English", maturityLevel: "All" });
       setSelectedColor(AVATAR_COLORS[0]);
       setAdding(false);
     } catch (error: any) {
@@ -106,7 +103,7 @@ const ProfilesPage = () => {
         (profile) => profile._id !== profileId,
       );
       setProfileList(updatedProfiles);
-      setProfiles(updatedProfiles);
+      updateProfiles(updatedProfiles);
     } catch (error: any) {
       console.error("Delete profile failed:", error);
 
@@ -332,17 +329,9 @@ const ProfilesPage = () => {
               </div>
             </div>
 
-            {/* Kids */}
+            {/* Kids, language, maturity */}
 
-            <label className="flex items-center gap-2 text-white/70 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={newIsKids}
-                onChange={(e) => setNewIsKids(e.target.checked)}
-                className="accent-blue-600"
-              />
-              Kids profile
-            </label>
+            <PreferenceFields value={newPrefs} onChange={setNewPrefs} />
 
             {/* Buttons */}
 
@@ -359,7 +348,7 @@ const ProfilesPage = () => {
                 onClick={() => {
                   setAdding(false);
                   setNewName("");
-                  setNewIsKids(false);
+                  setNewPrefs({ isKids: false, language: "English", maturityLevel: "All" });
                 }}
                 className="px-6 py-2 border border-white/40 text-white/70 rounded hover:border-white hover:text-white transition-colors"
               >
@@ -367,6 +356,19 @@ const ProfilesPage = () => {
               </button>
             </div>
           </div>
+        )}
+
+        {editing && (
+          <EditProfileDialog
+            profile={editing}
+            onClose={() => setEditing(null)}
+            onSaved={(saved) => {
+              const next = profileList.map((p) => (p._id === saved._id ? saved : p));
+              setProfileList(next);
+              updateProfiles(next);
+              setEditing(null);
+            }}
+          />
         )}
 
         {/* Manage Profiles */}

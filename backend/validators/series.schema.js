@@ -37,6 +37,9 @@ const requiredNumber = (name, opts) => z.preprocess((v) => toNumber(blankToUndef
 const optionalNumber = (name, opts) =>
   z.preprocess((v) => (blankToUndefined(v) === undefined ? undefined : toNumber(v)), number(name, opts).optional());
 
+// The edit form is multipart, so numbers arrive as strings. Blank = not sent, null (JSON) = clear.
+const blankOrNumber = (v) => (v === "" ? undefined : typeof v === "string" ? toNumber(v) : v);
+
 const url = (name) =>
   z.string({ error: `${name} is required` }).superRefine((value, ctx) => {
     try {
@@ -165,8 +168,8 @@ export const episodeUpdateSchema = refuseKeys(
     durationSec: optionalNumber("durationSec", { min: 1, max: 86400 }),
     thumbnail: optional(episodeShape.thumbnail),
     releaseDate: z.preprocess((v) => (v === "" ? undefined : v), z.union([z.null(), date("releaseDate")]).optional()),
-    introStartSec: z.preprocess((v) => (v === "" ? undefined : v), z.union([z.null(), number("introStartSec", { min: 0, max: 86400 })]).optional()),
-    introEndSec: z.preprocess((v) => (v === "" ? undefined : v), z.union([z.null(), number("introEndSec", { min: 0, max: 86400 })]).optional()),
+    introStartSec: z.preprocess(blankOrNumber, z.union([z.null(), number("introStartSec", { min: 0, max: 86400 })]).optional()),
+    introEndSec: z.preprocess(blankOrNumber, z.union([z.null(), number("introEndSec", { min: 0, max: 86400 })]).optional()),
   }),
 );
 

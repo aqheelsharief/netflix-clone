@@ -8,7 +8,11 @@ import {
   deleteMovie,
 } from "../controllers/movie.controller.js";
 
-import protect, { requireAdmin } from "../middleware/auth.middleware.js";
+import protect from "../middleware/auth.middleware.js";
+import { requirePermission } from "../middleware/requirePermission.js";
+import { auditOnSuccess } from "../middleware/auditOnSuccess.js";
+import { adminApiLimiters } from "../middleware/rateLimit.middleware.js";
+import { movieTarget } from "./auditTargets.js";
 import upload, { verifyVideoUpload } from "../middleware/upload.middleware.js";
 import validateObjectId from "../middleware/validateObjectId.js";
 import optionalProfile from "../middleware/optionalProfile.middleware.js";
@@ -33,10 +37,14 @@ router.get("/:movieId", validateObjectId("movieId"), optionalProfile, getMovie);
 | Order matters: check the user and the ID BEFORE multer stores any file.
 */
 
+const write = [requirePermission("content:write"), adminApiLimiters.write];
+const remove = [requirePermission("content:delete"), adminApiLimiters.write];
+
 router.post(
   "/",
   protect,
-  requireAdmin,
+  ...write,
+  auditOnSuccess("movie.create", movieTarget),
   upload.single("video"),
   verifyVideoUpload,
   createMovie,
@@ -45,8 +53,9 @@ router.post(
 router.patch(
   "/:movieId",
   protect,
-  requireAdmin,
+  ...write,
   validateObjectId("movieId"),
+  auditOnSuccess("movie.update", movieTarget),
   upload.single("video"),
   verifyVideoUpload,
   updateMovie,
@@ -55,8 +64,9 @@ router.patch(
 router.delete(
   "/:movieId",
   protect,
-  requireAdmin,
+  ...remove,
   validateObjectId("movieId"),
+  auditOnSuccess("movie.delete", movieTarget),
   deleteMovie,
 );
 

@@ -50,4 +50,5 @@ watchlistSchema.index(
 );
 watchlistSchema.index({ profile: 1, addedAt: -1 }); // My List order
 
+watchlistSchema.index({ addedAt: -1 }); // admin analytics
 export default mongoose.model("Watchlist", watchlistSchema);

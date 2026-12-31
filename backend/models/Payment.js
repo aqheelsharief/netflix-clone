@@ -63,6 +63,9 @@ paymentSchema.index({ userId: 1, createdAt: -1 });
 paymentSchema.index({ providerPaymentId: 1 }, { unique: true, sparse: true });
 paymentSchema.index({ receiptNumber: 1 }, { unique: true, sparse: true });
 
+paymentSchema.index({ createdAt: -1 }); // admin lists and failed-payment analytics
+paymentSchema.index({ status: 1, createdAt: -1 });
+paymentSchema.index({ capturedAt: -1 }); // revenue by date
 paymentSchema.set("toJSON", {
   transform: (_doc, ret) => {
     delete ret.__v;

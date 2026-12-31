@@ -1,7 +1,7 @@
 /*
 | What a play button says and where it goes (doc 5, 6.1). Pure. Browsing is never gated; only the play action is.
 | It is a convenience: the server still answers 402 to anyone who has no plan (the player handles that too).
-| Admins stream without a plan (D26); the field is user.role === "admin".
+| Admins and superadmins stream without a plan (D26): isFullAdmin in lib/roles.
 */
 export type PlayGate = {
   state: "play" | "subscribe" | "loading";

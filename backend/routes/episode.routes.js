@@ -7,6 +7,8 @@ import validate from "../middleware/validate.js";
 import validateObjectId from "../middleware/validateObjectId.js";
 import upload, { verifyVideoUpload } from "../middleware/upload.middleware.js";
 import * as loaders from "../middleware/seriesLoaders.middleware.js";
+import { auditOnSuccess as log } from "../middleware/auditOnSuccess.js";
+import { episodeTarget } from "./auditTargets.js";
 import { adminWriteLimiter, episodeUploadLimiter } from "../middleware/rateLimit.middleware.js";
 import { episodeUpdateSchema, publishSchema } from "../validators/series.schema.js";
 
@@ -38,13 +40,14 @@ export const createEpisodeRouter = ({
     ADMIN,
     OID("episodeId"),
     middleware.loadAdminEpisode,
+    log("episode.update", episodeTarget),
     limiters.upload,
     ...uploadChain,
     validate(episodeUpdateSchema),
     controllers.updateEpisode,
   ); // A13
-  router.patch("/:episodeId/publish", ADMIN, OID("episodeId"), middleware.loadAdminEpisode, limiters.write, validate(publishSchema), controllers.setEpisodePublished); // A14
-  router.delete("/:episodeId", ADMIN, OID("episodeId"), middleware.loadAdminEpisode, limiters.write, controllers.deleteEpisode); // A15
+  router.patch("/:episodeId/publish", ADMIN, OID("episodeId"), middleware.loadAdminEpisode, log((req) => (req.body.isPublished ? "episode.publish" : "episode.unpublish"), episodeTarget), limiters.write, validate(publishSchema), controllers.setEpisodePublished); // A14
+  router.delete("/:episodeId", ADMIN, OID("episodeId"), middleware.loadAdminEpisode, log("episode.delete", episodeTarget), limiters.write, controllers.deleteEpisode); // A15
 
   return router;
 };

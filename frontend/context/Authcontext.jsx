@@ -89,7 +89,6 @@ export const AuthProvider = ({ children }) => {
       }
       const { token, user: loggedInUser, profiles: userProfiles } = data;
       localStorage.setItem("token", token);
-      if (data.session?.id) localStorage.setItem("sessionId", data.session.id);
       localStorage.setItem("user", JSON.stringify(loggedInUser));
       localStorage.setItem("profiles", JSON.stringify(userProfiles));
       setUser(loggedInUser);
@@ -137,7 +136,6 @@ export const AuthProvider = ({ children }) => {
       */
 
       localStorage.setItem("token", token);
-      if (data.session?.id) localStorage.setItem("sessionId", data.session.id);
 
       /*
       | Save user

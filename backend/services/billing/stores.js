@@ -110,12 +110,6 @@ export const mongoUserLookup = (model = User) => ({
   findById: async (id) => (await model.findById(id).select("name email").lean()) ?? null,
 });
 
-export const mongoLeaseStore = (model = StreamLease) => ({
-  deleteByUserId: async (userId) => {
-    await model.deleteMany({ userId });
-  },
-});
-
 export const mongoWebhookEventStore = (model = WebhookEvent) => ({
   insert: async (doc) => (await model.create(doc)).toObject(),
   findByEventId: async (eventId) => (await model.findOne({ eventId }).lean()) ?? null,

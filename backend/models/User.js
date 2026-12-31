@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { ROLE_LIST } from "../config/constants.js";
 
 const userSchema = new mongoose.Schema(
   {
@@ -27,7 +28,7 @@ const userSchema = new mongoose.Schema(
 
     role: {
       type: String,
-      enum: ["user", "admin"],
+      enum: ROLE_LIST,
       default: "user",
     },
 
@@ -53,10 +54,19 @@ const userSchema = new mongoose.Schema(
     // Set by the "This wasn't me" link: login is refused until the password is reset.
     forcePasswordReset: { type: Boolean, default: false },
     passwordChangedAt: { type: Date, default: null },
+
+    // Admin dashboard (Task 6). The note is select:false so it can never ride along on a normal user response.
+    deactivatedAt: { type: Date, default: null },
+    deactivatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    adminNote: { type: String, maxlength: 500, default: "", select: false },
   },
   {
     timestamps: true,
   },
 );
+
+userSchema.index({ createdAt: -1 });
+userSchema.index({ role: 1 });
+userSchema.index({ isActive: 1 });
 
 export default mongoose.model("User", userSchema);

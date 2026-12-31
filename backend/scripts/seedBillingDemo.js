@@ -37,7 +37,7 @@ export const seedDemo = async ({ container, clock, userStore, startAt, log = () 
   if (removed) log(`removed ${removed} earlier demo account(s)`);
 
   const plans = Object.fromEntries(await Promise.all(["basic", "standard", "premium"].map(async (c) => [c, await container.plans.findByCode(c)])));
-  for (const [code, plan] of Object.entries(plans)) if (!plan) throw new Error(`Plan "${code}" is missing. Run npm run seed:plans first.`);
+  for (const [code, plan] of Object.entries(plans)) if (!plan) throw new Error(`Plan "${code}" is missing. Run npm run billing:seed-plans first.`);
 
   const T = startAt.getTime();
   const at = (days) => new Date(T + days * DAY);

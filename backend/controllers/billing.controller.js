@@ -1,3 +1,4 @@
+import { isAdminRole } from "../config/permissions.js";
 import {
   publicPlan, publicSubscription, publicEntitlement, publicPayment, publicReceipt,
 } from "../services/billing/serializers.js";
@@ -89,7 +90,7 @@ export const createBillingController = ({ billing, getStreams }) => {
   };
 
   const streams = async (req, res) => {
-    const r = await getStreams({ userId: userId(req), sessionId: req.session?.sid ?? null, isAdmin: req.user.role === "admin" });
+    const r = await getStreams({ userId: userId(req), sessionId: req.session?.sid ?? null, isAdmin: isAdminRole(req.user.role) });
     // Rebuilt field by field: nothing but these five fields per stream can leave the server.
     res.json({
       success: true,

@@ -8,6 +8,8 @@ import validate from "../middleware/validate.js";
 import validateObjectId from "../middleware/validateObjectId.js";
 import validateIntParam from "../middleware/validateIntParam.js";
 import * as loaders from "../middleware/seriesLoaders.middleware.js";
+import { auditOnSuccess as log } from "../middleware/auditOnSuccess.js";
+import { seriesTarget, seasonTarget } from "./auditTargets.js";
 import { adminWriteLimiter } from "../middleware/rateLimit.middleware.js";
 import { seriesCreateSchema, seriesUpdateSchema, seasonCreateSchema, publishSchema } from "../validators/series.schema.js";
 
@@ -43,7 +45,7 @@ export const createSeriesRouter = ({
   router.get("/admin/list", ADMIN, controllers.adminListSeries); // A1
   router.get("/admin/:seriesId", ADMIN, OID("seriesId"), middleware.loadAdminSeries, controllers.adminGetSeries); // A2
 
-  router.post("/", ADMIN, WL, validate(seriesCreateSchema), controllers.createSeries); // A3
+  router.post("/", ADMIN, log("series.create", seriesTarget), WL, validate(seriesCreateSchema), controllers.createSeries); // A3
 
   // ---- viewer ----
   router.get("/:seriesId", PROF, OID("seriesId"), middleware.loadVisibleSeries, controllers.getSeries); // V2
@@ -59,10 +61,10 @@ export const createSeriesRouter = ({
   ); // V5
 
   // ---- admin writes ----
-  router.patch("/:seriesId", ADMIN, OID("seriesId"), middleware.loadAdminSeries, WL, validate(seriesUpdateSchema), controllers.updateSeries); // A4
-  router.patch("/:seriesId/publish", ADMIN, OID("seriesId"), middleware.loadAdminSeries, WL, validate(publishSchema), controllers.setSeriesPublished); // A5
-  router.delete("/:seriesId", ADMIN, OID("seriesId"), middleware.loadAdminSeries, WL, controllers.deleteSeries); // A6
-  router.post("/:seriesId/seasons", ADMIN, OID("seriesId"), middleware.loadAdminSeries, WL, validate(seasonCreateSchema), controllers.createSeason); // A7
+  router.patch("/:seriesId", ADMIN, OID("seriesId"), middleware.loadAdminSeries, log("series.update", seriesTarget), WL, validate(seriesUpdateSchema), controllers.updateSeries); // A4
+  router.patch("/:seriesId/publish", ADMIN, OID("seriesId"), middleware.loadAdminSeries, log((req) => (req.body.isPublished ? "series.publish" : "series.unpublish"), seriesTarget), WL, validate(publishSchema), controllers.setSeriesPublished); // A5
+  router.delete("/:seriesId", ADMIN, OID("seriesId"), middleware.loadAdminSeries, log("series.delete", seriesTarget), WL, controllers.deleteSeries); // A6
+  router.post("/:seriesId/seasons", ADMIN, OID("seriesId"), middleware.loadAdminSeries, log("season.create", seasonTarget), WL, validate(seasonCreateSchema), controllers.createSeason); // A7
 
   return router;
 };

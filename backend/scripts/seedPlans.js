@@ -1,4 +1,4 @@
-// Usage:  npm run seed:plans
+// Usage:  npm run billing:seed-plans
 // Idempotent: upserts the three plans by code, never deletes. Safe to run as often as you like.
 //
 // PAYMENT_MODE=razorpay also needs a Razorpay plan id per plan (Razorpay plans cannot be edited):

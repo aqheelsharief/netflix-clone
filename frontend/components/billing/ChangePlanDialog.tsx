@@ -18,15 +18,19 @@ type Props = {
   /** Upgrade: the dashboard opens checkout (order mode) for this plan. */
   onUpgrade: (plan: Plan) => void;
   onDowngraded: (r: { subscription: Subscription }) => void;
+  /** Already picked on the pricing page: skip the list and go straight to the review step. */
+  initial?: { plan: Plan; direction: "upgrade" | "downgrade" };
 };
 
 export default function ChangePlanDialog(props: Props) {
   useReturnFocus();
   const doneRef = useRef(props.onDowngraded);
   doneRef.current = props.onDowngraded;
+  const initialRef = useRef(props.initial);
   const [flow, setFlow] = useState<PlanChangeFlow | null>(null);
   useEffect(() => {
     const f = createPlanChangeFlow({ api: billingApi, describeError: (e) => describeBillingError(e), onDowngraded: (r) => doneRef.current(r) });
+    if (initialRef.current) void f.select(initialRef.current.plan, initialRef.current.direction);
     setFlow(f);
     return () => f.destroy();
   }, []);

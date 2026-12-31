@@ -1,6 +1,7 @@
 "use client";
 
 import Navbar from "@/components/Navbar";
+import ChangePlanDialog from "@/components/billing/ChangePlanDialog";
 import CheckoutModal from "@/components/billing/CheckoutModal";
 import PlanCard from "@/components/billing/PlanCard";
 import PlanComparison from "@/components/billing/PlanComparison";
@@ -36,8 +37,8 @@ export default function PricingPage() {
   const { user, loading: authLoading } = useAuth();
   const { me, config, status, applyMutation } = useBilling();
   const [fromPlayer, setFromPlayer] = useState(false);
-  const [busyCode, setBusyCode] = useState<string | null>(null);
-  const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
+  const [checkout, setCheckout] = useState<null | { plan: Plan; kind: "subscribe" | "upgrade" }>(null);
+  const [change, setChange] = useState<null | { plan: Plan; direction: "upgrade" | "downgrade" }>(null);
 
   const plans = useAsyncData<Plan[]>(() => billingApi.getPlans(), []);
 
@@ -51,7 +52,6 @@ export default function PricingPage() {
   const list = sortPlans(plans.data ?? []);
 
   const onAction = (action: PlanAction, plan: Plan) => {
-    if (busyCode) return;
     if (action.kind === "signin") {
       router.push("/login?next=/pricing"); // D54: come back here after login; nothing opens by itself
       return;
@@ -61,13 +61,10 @@ export default function PricingPage() {
       return;
     }
     if (["subscribe", "continue_checkout", "switch"].includes(action.kind) && config) {
-      setCheckoutPlan(plan); // opens the modal; nothing is created until the user clicks Pay inside it
+      setCheckout({ plan, kind: "subscribe" }); // opens the modal; nothing is created until the user clicks Pay inside it
       return;
     }
-    // The plan-change dialog (upgrade / downgrade) arrives in stage 4.
-    setBusyCode(plan.code);
-    toast.info("Plan changes open in the next step of the build.");
-    setBusyCode(null);
+    if (action.kind === "upgrade" || action.kind === "downgrade") setChange({ plan, direction: action.kind });
   };
 
   return (
@@ -120,7 +117,7 @@ export default function PricingPage() {
                 <PlanCard
                   key={plan.code}
                   plan={plan}
-                  busy={busyCode === plan.code}
+                  busy={false}
                   action={getPlanAction({ plan, me, loggedIn, meLoading, fmt: (iso) => formatDate(iso) })}
                   onAction={onAction}
                 />
@@ -129,15 +126,29 @@ export default function PricingPage() {
           )}
         </div>
 
-        {checkoutPlan && config && (
+        {change && me && (
+          <ChangePlanDialog
+            plans={list}
+            me={me}
+            initial={change}
+            onClose={() => setChange(null)}
+            onUpgrade={(plan) => { setChange(null); setCheckout({ plan, kind: "upgrade" }); }}
+            onDowngraded={(r) => {
+              void applyMutation({ subscription: r.subscription });
+              toast.success("Plan change scheduled.");
+            }}
+          />
+        )}
+
+        {checkout && config && (
           <CheckoutModal
-            plan={checkoutPlan}
+            plan={checkout.plan}
             config={config}
-            request={{ kind: "subscribe", planCode: checkoutPlan.code }}
-            onClose={() => setCheckoutPlan(null)}
+            request={{ kind: checkout.kind, planCode: checkout.plan.code }}
+            onClose={() => setCheckout(null)}
             onSettled={(r) => {
               void applyMutation(r);
-              toast.success(`You're subscribed to ${checkoutPlan.name}.`);
+              toast.success(checkout.kind === "upgrade" ? `Plan changed to ${checkout.plan.name}.` : `You're subscribed to ${checkout.plan.name}.`);
             }}
           />
         )}

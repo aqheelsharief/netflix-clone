@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { can, isAdminRole } from "../config/permissions.js";
 import Session from "../models/Session.js";
 import Movie from "../models/Movie.js";
 import Episode from "../models/Episode.js";
@@ -63,7 +64,7 @@ export const createStreamController = ({
     let access = null; // { entitlement, grantedQuality, availableQualities, rendition } (not for admin previews)
 
     if (preview) {
-      if (req.user.role !== "admin") {
+      if (!can(req.user.role, "content:read")) {
         throw new HttpError(403, "Admin access required", "FORBIDDEN");
       }
       content = await loadPlayable(contentType, contentId, { allowUnpublished: true });
@@ -121,7 +122,7 @@ export const createStreamController = ({
     const result = await leases.heartbeat({
       userId: req.user._id,
       sessionId: req.session?.sid,
-      isAdmin: req.user.role === "admin",
+      isAdmin: isAdminRole(req.user.role),
       content: { profileId: profile._id, contentType, contentId },
     });
     res.json({ success: true, ok: true, expiresAt: result.expiresAt, maxStreams: result.maxStreams });

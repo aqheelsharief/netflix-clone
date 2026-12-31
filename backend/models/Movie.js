@@ -1,6 +1,10 @@
 import mongoose from "mongoose";
 import { QUALITY_LADDER } from "../config/constants.js";
 
+// MongoDB reads a field named "language" as the stemming language of a text index, so "Hindi" made inserts fail.
+// Point that override at a field no document has.
+export const TEXT_INDEX_OPTIONS = { default_language: "english", language_override: "searchLanguage" };
+
 const movieSchema = new mongoose.Schema(
   {
     title: {
@@ -133,6 +137,12 @@ const movieSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    // Set the first time the movie is published (Task 6 publishing view).
+    publishedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -142,7 +152,7 @@ const movieSchema = new mongoose.Schema(
 movieSchema.index({
   title: "text",
   description: "text",
-});
+}, TEXT_INDEX_OPTIONS);
 
 movieSchema.index({
   genres: 1,
@@ -158,5 +168,12 @@ movieSchema.index({
 
 // Recommendation candidates: published titles of the allowed ratings, most viewed first (Task 1).
 movieSchema.index({ isPublished: 1, maturityRating: 1, views: -1 });
+
+movieSchema.index({ isPublished: 1, createdAt: -1 }); // admin list, publishing view
+movieSchema.index({ views: -1 });
+
+movieSchema.pre("save", function () {
+  if (this.isPublished && !this.publishedAt) this.publishedAt = new Date();
+});
 
 export default mongoose.model("Movie", movieSchema);

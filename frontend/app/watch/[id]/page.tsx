@@ -1,6 +1,7 @@
 "use client";
 
 import VideoPlayer from "@/components/VideoPlayer";
+import FullScreenMessage from "@/components/series/FullScreenMessage";
 import RequireAuth from "@/components/RequireAuth";
 import { useAuth } from "@/context/Authcontext";
 import { usePlayback } from "@/hooks/usePlayback";
@@ -19,38 +20,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 type WatchMovie = { _id: string; title: string; backdrop?: string };
 
-const FullScreenMessage = ({
-  title,
-  hint,
-  actions,
-}: {
-  title: string;
-  hint?: string;
-  actions?: { label: string; onClick: () => void; primary?: boolean }[];
-}) => (
-  <div className="min-h-screen bg-black flex items-center justify-center px-4">
-    <div className="text-center max-w-md">
-      <p className="text-white text-xl mb-2">{title}</p>
-      {hint && <p className="text-white/60 mb-4">{hint}</p>}
-      <div className="flex justify-center gap-4 mt-4">
-        {actions?.map((a) => (
-          <button
-            key={a.label}
-            onClick={a.onClick}
-            className={
-              a.primary
-                ? "bg-white text-black font-bold px-6 py-2 rounded-md hover:bg-white/80 transition-colors"
-                : "text-red-500 hover:text-red-400 transition-colors font-medium"
-            }
-          >
-            {a.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  </div>
-);
-
 const WatchPage = () => {
   const params = useParams();
   const router = useRouter();
@@ -67,18 +36,20 @@ const WatchPage = () => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await axiosInstance.get(`/movies/${id}`);
+        const res = await axiosInstance.get(`/movies/${id}`, { params: { profileId } });
         if (cancelled) return;
         setMovie(res.data.movie ?? null);
         setMovieState(res.data.movie ? "ok" : "missing");
-      } catch {
-        if (!cancelled) setMovieState("missing");
+      } catch (error) {
+        // 403 = above this profile's limit: let the playback check show "Not available on this profile".
+        const restricted = (error as { response?: { status?: number } }).response?.status === 403;
+        if (!cancelled) setMovieState(restricted ? "ok" : "missing");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, profileId]);
 
   const toast = useToast();
   const playback = usePlayback(id, profileId, "movie", { onNotice: (m) => toast.info(m) });

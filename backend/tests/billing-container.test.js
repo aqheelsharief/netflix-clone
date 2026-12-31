@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "http";
@@ -22,7 +23,7 @@ const controllerFiles = fs.readdirSync(new URL("../controllers", import.meta.url
 test("billing controllers: no model imports, no raw req.body use, no body logging, no hand-built sub documents", () => {
   assert.ok(controllerFiles.length >= 3, controllerFiles.join(","));
   for (const f of controllerFiles) {
-    const src = fs.readFileSync(path.join(new URL("../controllers", import.meta.url).pathname, f), "utf8");
+    const src = fs.readFileSync(path.join(fileURLToPath(new URL("../controllers", import.meta.url)), f), "utf8");
     assert.ok(!/from\s+["'][^"']*\/models\//.test(src), `${f} imports a model`);
     assert.ok(!/console\.(log|info|debug)/.test(src), `${f} logs`);
     assert.ok(!/res\.json\(\s*(sub|subscription|payment|plan|doc)\s*\)/.test(src), `${f} sends a raw document`);

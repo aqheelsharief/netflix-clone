@@ -1,10 +1,8 @@
 import Movie from "../models/Movie.js";
-import Watchlist from "../models/Watchlist.js";
-import PlaybackProgress from "../models/PlaybackProgress.js";
-import ViewEvent from "../models/ViewEvent.js";
 import HttpError from "../utils/HttpError.js";
 import { canProfileWatch, maturityFilter } from "../utils/maturity.js";
 import { videoUrlFor, deleteVideoByUrl } from "../config/paths.js";
+import { removeMovie } from "../services/movieService.js";
 import { invalidation } from "../services/recommendation/index.js";
 import {
   asString,
@@ -77,6 +75,8 @@ export const createMovie = async (req, res) => {
     language: asString(body.language) || "English",
     maturityRating: parseMaturity(asString(body.maturityRating) || "13+"),
     releaseDate: parseReleaseDate(body.releaseDate),
+    // The dashboard sends "false" to save a draft. Left out, the model default applies (published).
+    ...(body.isPublished !== undefined && { isPublished: toBool(body.isPublished) }),
   });
 
   invalidation.onCatalogChanged();
@@ -246,18 +246,8 @@ export const deleteMovie = async (req, res) => {
   const movie = await Movie.findById(movieId);
   if (!movie) throw new HttpError(404, "Movie not found");
 
-  // Remove the movie and everything pointing at it (watchlist entries, watch progress, view
-  // events), otherwise lists and Continue Watching rows would reference a movie that is gone.
-  await Promise.all([
-    Movie.deleteOne({ _id: movieId }),
-    Watchlist.deleteMany({ movie: movieId }),
-    PlaybackProgress.deleteMany({ contentType: "movie", contentId: movieId }),
-    ViewEvent.deleteMany({ contentType: "movie", contentId: movieId }),
-  ]);
-
-  invalidation.onMovieDeleted(movieId);
-
-  await deleteVideoByUrl(movie.videoUrl);
+  res.locals.auditTarget = movie.title; // for the audit row: the document is gone afterwards
+  await removeMovie(movie);
 
   res.status(200).json({
     success: true,

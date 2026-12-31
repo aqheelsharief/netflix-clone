@@ -183,13 +183,16 @@ function BrowseContent() {
     setModalOpen(true);
   };
 
+  // The server applies the maturity limit only when it knows the profile, so never ask without one.
   const fetchMovies = useCallback(async () => {
+    if (!profileId) return;
     try {
       setMoviesLoading(true);
       setMoviesError("");
       const response = await axiosInstance.get("/movies", {
-        params: { limit: 100 },
+        params: { limit: 100, profileId },
       });
+      if (profileId !== selectedProfileIdRef.current) return; // late answer for another profile
       const list: ApiMovie[] = response.data?.movies || [];
       setMovies(list.map(toMovie));
     } catch (error: any) {
@@ -200,9 +203,10 @@ function BrowseContent() {
     } finally {
       setMoviesLoading(false);
     }
-  }, []);
+  }, [profileId]);
 
   useEffect(() => {
+    setMovies([]); // never show another profile's titles while loading
     fetchMovies();
   }, [fetchMovies]);
 

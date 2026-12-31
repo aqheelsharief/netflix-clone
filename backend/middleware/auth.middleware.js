@@ -4,6 +4,8 @@ import Session from "../models/Session.js";
 import HttpError from "../utils/HttpError.js";
 import { env } from "../config/env.js";
 import { touchSession } from "../services/sessionService.js";
+import { can } from "../config/permissions.js";
+import { noteDenied } from "./requirePermission.js";
 
 const deny = (message, code, status = 401) => new HttpError(status, message, code);
 
@@ -59,7 +61,8 @@ const protect = async (req, res, next) => {
 
 // Use AFTER protect:  router.post("/", protect, requireAdmin, handler)
 export const requireAdmin = (req, res, next) => {
-  if (req.user?.role !== "admin") {
+  if (!can(req.user?.role, "content:write")) {
+    if (req.user) noteDenied(req, "content:write");
     return res.status(403).json({
       success: false,
       message: "Admin access required",
@@ -68,5 +71,7 @@ export const requireAdmin = (req, res, next) => {
   }
   next();
 };
+
+requireAdmin.permission = ["content:write"];
 
 export default protect;

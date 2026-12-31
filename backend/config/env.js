@@ -234,6 +234,15 @@ export const env = {
   get BILLING_CURRENCY() {
     return (process.env.BILLING_CURRENCY || "INR").trim().toUpperCase();
   },
+  // ---- Admin dashboard (Task 6) ----
+  // Day buckets in charts and date filters use this zone.
+  get ANALYTICS_TZ() {
+    return (process.env.ANALYTICS_TZ || "").trim() || "Asia/Kolkata";
+  },
+  // 0 = keep audit rows forever. scripts/migrate-task6.js creates a TTL index only when this is set.
+  get AUDIT_RETENTION_DAYS() {
+    return intOrZero("AUDIT_RETENTION_DAYS", 0);
+  },
   // Only honored in simulated mode (see getBillingEnvProblems).
   get SIMULATED_AUTO_RENEW() {
     return this.PAYMENT_MODE === "simulated" && bool("SIMULATED_AUTO_RENEW", false);
@@ -293,6 +302,21 @@ export const getBillingEnvProblems = () => {
   return { errors, warnings };
 };
 
+export const getAdminEnvProblems = () => {
+  const errors = [];
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: env.ANALYTICS_TZ });
+  } catch {
+    errors.push("ANALYTICS_TZ is not a valid time zone (example: Asia/Kolkata)");
+  }
+  if (env.isProduction) {
+    const origins = (process.env.CLIENT_URL || "").split(",").map((o) => o.trim()).filter(Boolean);
+    // Unset means CORS "*" in src/app.js, which must never reach production.
+    if (!origins.length || origins.includes("*")) errors.push("CLIENT_URL must list the frontend origin(s) when NODE_ENV=production");
+  }
+  return errors;
+};
+
 export const validateEnv = () => {
   const problems = [];
   if (!env.MONGO_URI) problems.push("MONGO_URI is missing");
@@ -328,6 +352,7 @@ export const validateEnv = () => {
   if (Math.abs(weightSum - 1) > 1e-9) {
     console.warn(`[rec] REC_WEIGHT_* sum to ${weightSum}, not 1. They will be normalized.`);
   }
+  problems.push(...getAdminEnvProblems());
   const billing = getBillingEnvProblems();
   problems.push(...billing.errors);
   for (const warning of billing.warnings) console.warn(`[billing] ${warning}`);

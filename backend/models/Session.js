@@ -40,4 +40,5 @@ const sessionSchema = new mongoose.Schema(
 sessionSchema.index({ user: 1, revokedAt: 1, expiresAt: 1 });
 sessionSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
 
+sessionSchema.index({ lastActiveAt: -1 }); // admin "active now"
 export default mongoose.model("Session", sessionSchema);

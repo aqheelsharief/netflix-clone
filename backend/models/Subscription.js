@@ -77,6 +77,7 @@ subscriptionSchema.index({ providerSubscriptionId: 1 }, { unique: true, sparse: 
 // Scheduler sweeps: "everything in this status whose period ended".
 subscriptionSchema.index({ status: 1, currentPeriodEnd: 1 });
 
+subscriptionSchema.index({ planCode: 1, status: 1 }); // admin plan distribution
 subscriptionSchema.set("toJSON", {
   transform: (_doc, ret) => {
     delete ret.__v;

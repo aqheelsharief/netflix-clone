@@ -11,6 +11,7 @@ export const validateObjectId =
           success: false,
           message: `Invalid ${name}`,
           code: "VALIDATION_ERROR", // Task 5: every 400 carries a code the frontend can switch on
+          fields: { [name]: "Invalid id" },
         });
       }
     }

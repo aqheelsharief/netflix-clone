@@ -3,6 +3,7 @@
 // Order: admin bypass (D26) -> subscription (402 SUBSCRIPTION_REQUIRED) -> quality cap (403 QUALITY_NOT_ALLOWED).
 // assertCanStream is READ-ONLY. The stream slot is taken separately by admitStream, after the file check,
 // so a missing video can never burn a slot.
+import { isAdminRole } from "../config/permissions.js";
 import HttpError from "../utils/HttpError.js";
 import { env } from "../config/env.js";
 import { QUALITY_LADDER } from "../config/constants.js";
@@ -36,7 +37,7 @@ export const createEntitlementService = ({
 
   const assertCanStream = async ({ user, profile, content, requestedQuality = null }) => {
     void profile;
-    const isAdmin = user?.role === "admin";
+    const isAdmin = isAdminRole(user?.role);
     let entitlement;
     if (isAdmin) {
       entitlement = { allowed: true, admin: true, reason: null, maxStreams: null, maxQuality: TOP_QUALITY, inGrace: false, accessEndsAt: null };
@@ -57,7 +58,7 @@ export const createEntitlementService = ({
 
   // Takes the stream slot. Called AFTER statVideoFile. Admins are not counted (D26).
   const admitStream = async ({ user, session, profile, content, grantedQuality, entitlement }) => {
-    if (user?.role === "admin") return null;
+    if (isAdminRole(user?.role)) return null;
     const sessionId = session?.sid;
     if (!sessionId) throw new HttpError(401, "Please sign in again", "UNAUTHORIZED");
     const rules = entitlement ?? (await getEntitlementForUser({ userId: user._id }));

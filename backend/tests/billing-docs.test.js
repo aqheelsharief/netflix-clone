@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -11,7 +12,7 @@ const readme = read("docs/t4-readme-section.md");
 const BILLING_VARS = ["PAYMENT_MODE", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "SIMULATED_WEBHOOK_SECRET", "SIMULATED_AUTO_RENEW", "BILLING_GRACE_DAYS", "LEASE_TTL_SECONDS", "LEASE_HEARTBEAT_SECONDS", "BILLING_SCHEDULER_INTERVAL_MS", "RECONCILE_INTERVAL_HOURS", "BILLING_CURRENCY"];
 
 test(".env.example has every billing variable, each with a comment line above it", () => {
-  const lines = example.split("\n");
+  const lines = example.split(/\r?\n/);
   for (const name of BILLING_VARS) {
     const i = lines.findIndex((l) => l.startsWith(`${name}=`));
     assert.ok(i > 0, `${name} missing`);
@@ -27,16 +28,17 @@ test(".env.example holds no real-looking secret and the Razorpay key id placehol
 });
 
 test("the example file, copied as-is plus the three app secrets, passes validateEnv in simulated mode", () => {
-  const vars = Object.fromEntries(example.split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  const vars = Object.fromEntries(example.split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
   const env = { PATH: process.env.PATH, ...vars, JWT_SECRET: "a".repeat(40), SECURITY_TOKEN_SECRET: "b".repeat(40), STREAM_TOKEN_SECRET: "c".repeat(40), NODE_ENV: "development" };
-  const r = spawnSync(process.execPath, ["-e", `import("./config/env.js").then(m => { m.validateEnv(); console.log("ok"); })`], { cwd: new URL("..", import.meta.url).pathname, env, encoding: "utf8" });
+  const r = spawnSync(process.execPath, ["-e", `import("./config/env.js").then(m => { m.validateEnv(); console.log("ok"); })`], { cwd: fileURLToPath(new URL("..", import.meta.url)), env, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.match(r.stdout, /ok/);
 });
 
 test("a live Razorpay key refuses to boot", () => {
   const env = { PATH: process.env.PATH, PAYMENT_MODE: "razorpay", RAZORPAY_KEY_ID: "rzp_live_abcdefgh123456", RAZORPAY_KEY_SECRET: "s", RAZORPAY_WEBHOOK_SECRET: "w", JWT_SECRET: "a".repeat(40), SECURITY_TOKEN_SECRET: "b".repeat(40), STREAM_TOKEN_SECRET: "c".repeat(40) };
-  const r = spawnSync(process.execPath, ["-e", `import("./config/env.js").then(m => { m.validateEnv(); console.log("booted"); })`], { cwd: new URL("..", import.meta.url).pathname, env, encoding: "utf8" });
+  const r = spawnSync(process.execPath, ["-e", `import("./config/env.js").then(m => { m.validateEnv(); console.log("booted"); })`], { cwd: fileURLToPath(new URL("..", import.meta.url)), env, encoding: "utf8" });
+  assert.equal(r.error, undefined, "child process did not start");
   assert.notEqual(r.status, 0);
   assert.ok(!/booted/.test(r.stdout));
   assert.ok(!/rzp_live_abcdefgh123456/.test(r.stdout + r.stderr), "the key must not be echoed");

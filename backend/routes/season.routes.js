@@ -7,6 +7,8 @@ import validate from "../middleware/validate.js";
 import validateObjectId from "../middleware/validateObjectId.js";
 import upload, { verifyVideoUpload } from "../middleware/upload.middleware.js";
 import * as loaders from "../middleware/seriesLoaders.middleware.js";
+import { auditOnSuccess as log } from "../middleware/auditOnSuccess.js";
+import { seasonTarget, episodeTarget } from "./auditTargets.js";
 import { adminWriteLimiter, episodeUploadLimiter } from "../middleware/rateLimit.middleware.js";
 import { seasonUpdateSchema, episodeCreateSchema, publishSchema } from "../validators/series.schema.js";
 
@@ -34,14 +36,15 @@ export const createSeasonRouter = ({
   router.use(A, NOSTORE);
 
   router.get("/:seasonId/episodes", ADMIN, OID("seasonId"), middleware.loadAdminSeason, controllers.adminListEpisodes); // A8
-  router.patch("/:seasonId", ADMIN, OID("seasonId"), middleware.loadAdminSeason, limiters.write, validate(seasonUpdateSchema), controllers.updateSeason); // A9
-  router.patch("/:seasonId/publish", ADMIN, OID("seasonId"), middleware.loadAdminSeason, limiters.write, validate(publishSchema), controllers.setSeasonPublished); // A10
-  router.delete("/:seasonId", ADMIN, OID("seasonId"), middleware.loadAdminSeason, limiters.write, controllers.deleteSeason); // A11
+  router.patch("/:seasonId", ADMIN, OID("seasonId"), middleware.loadAdminSeason, log("season.update", seasonTarget), limiters.write, validate(seasonUpdateSchema), controllers.updateSeason); // A9
+  router.patch("/:seasonId/publish", ADMIN, OID("seasonId"), middleware.loadAdminSeason, log((req) => (req.body.isPublished ? "season.publish" : "season.unpublish"), seasonTarget), limiters.write, validate(publishSchema), controllers.setSeasonPublished); // A10
+  router.delete("/:seasonId", ADMIN, OID("seasonId"), middleware.loadAdminSeason, log("season.delete", seasonTarget), limiters.write, controllers.deleteSeason); // A11
   router.post(
     "/:seasonId/episodes",
     ADMIN,
     OID("seasonId"),
     middleware.loadAdminSeason,
+    log("episode.create", episodeTarget),
     limiters.upload,
     ...uploadChain,
     validate(episodeCreateSchema),

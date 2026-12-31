@@ -92,4 +92,5 @@ episodeSchema.index({ season: 1, episodeNumber: 1 }, { unique: true, name: "epis
 episodeSchema.index({ series: 1, seasonNumber: 1, episodeNumber: 1 }); // next / previous, Continue Watching
 episodeSchema.index({ season: 1, isPublished: 1, episodeNumber: 1 }); // viewer episode list
 
+episodeSchema.index({ isPublished: 1, createdAt: -1 }); // admin list
 export default mongoose.model("Episode", episodeSchema);

@@ -16,4 +16,5 @@ viewEventSchema.index({ contentType: 1, contentId: 1, at: -1 });
 viewEventSchema.index({ profile: 1, contentType: 1, contentId: 1, at: -1 });
 viewEventSchema.index({ user: 1, at: -1 });
 
+viewEventSchema.index({ at: -1 }); // admin analytics: range-only queries
 export default mongoose.model("ViewEvent", viewEventSchema);
